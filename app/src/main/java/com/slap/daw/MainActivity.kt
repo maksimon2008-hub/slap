@@ -172,12 +172,14 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
             Text("PERSONAL AUDIO WORKSTATION", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
         }
         Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(projectName, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Column(modifier = Modifier.widthIn(max = if (wide) 190.dp else 110.dp), horizontalAlignment = Alignment.End) {
+            Text(projectName, modifier = Modifier.fillMaxWidth(), color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("VISUAL PREVIEW", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Icon(Icons.Default.Settings, null, tint = Muted, modifier = Modifier.clickable { onSettings() })
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Default.Settings, null, tint = Muted)
+        }
     }
 }
 
@@ -257,8 +259,7 @@ private fun Navigation(pages: List<String>, selected: String, onSelect: (String)
 private fun ProjectInfo(projectName: String) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("PROJECT / ", color = Muted, fontSize = 9.sp)
-        Text(projectName.uppercase(), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Spacer(Modifier.weight(1f))
+        Text(projectName.uppercase(), modifier = Modifier.weight(1f), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text("120 BARS", color = Muted, fontSize = 8.sp)
         Spacer(Modifier.width(10.dp))
         Text("SNAP  1/16", color = Green, fontSize = 8.sp)
