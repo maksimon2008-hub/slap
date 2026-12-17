@@ -268,14 +268,24 @@ private fun ProjectInfo(projectName: String) {
 
 @Composable
 private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    val names = listOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS")
+    val names = remember { mutableStateListOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS") }
     val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
     val muted = remember { mutableStateListOf(false, false, false, false, false, false) }
     val solo = remember { mutableStateListOf(false, false, false, false, false, false) }
     val armed = remember { mutableStateListOf(false, false, false, false, false, false) }
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
+    val volumes = remember { mutableStateListOf(.78f, .72f, .68f, .82f, .64f, .58f) }
+    val clipKeys = remember { mutableStateListOf("0:0", "0:4", "1:1", "1:2", "2:0", "3:4", "4:2", "5:0") }
+    var selectedClip by remember { mutableStateOf("0:0") }
+    var snap by remember { mutableStateOf("1/16") }
+    var status by remember { mutableStateOf("READY  /  SELECT A CLIP") }
+
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
+        .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("TRACK / MIX", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp, modifier = Modifier.width(118.dp))
+            Column(Modifier.width(118.dp)) {
+                Text("TRACK / MIX", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
+                Text(names.size.toString() + " TRACKS", color = Green, fontSize = 7.sp)
+            }
             listOf("01", "05", "09", "13", "17", "21", "25", "29").forEachIndexed { i, bar ->
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     if (i == 0) Box(Modifier.size(5.dp).clip(CircleShape).background(Green))
@@ -283,46 +293,122 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).padding(bottom = 3.dp).background(Line))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Line))
         names.forEachIndexed { index, name ->
-            Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == index) Panel2 else Color(0xFF0C130F)).clickable { onSelect(index) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tint = colors[index % colors.size]
+            Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected == index) Panel2 else Color(0xFF0C130F))
+                .clickable {
+                    onSelect(index)
+                    status = "TRACK SELECTED  /  " + name
+                }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(118.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(name, color = White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                         TrackToggle("M", muted[index], { muted[index] = !muted[index] })
                         TrackToggle("S", solo[index], { solo[index] = !solo[index] })
                         TrackToggle("R", armed[index], { armed[index] = !armed[index] }, armed[index])
-                        Spacer(Modifier.width(2.dp))
-                        Text("VOL", color = Muted, fontSize = 6.sp)
+                        Text((volumes[index] * 100).toInt().toString() + "%", color = Muted, fontSize = 6.sp,
+                            modifier = Modifier.clickable {
+                                volumes[index] = if (volumes[index] > .9f) .25f else (volumes[index] + .15f).coerceAtMost(1f)
+                            })
                     }
-                    Box(Modifier.fillMaxWidth(0.82f).height(3.dp).clip(CircleShape).background(Color(0xFF26382D))) {
-                        Box(Modifier.fillMaxWidth(if (muted[index]) .18f else .72f).fillMaxHeight().clip(CircleShape).background(if (muted[index]) Muted else colors[index]))
+                    Box(Modifier.fillMaxWidth(.82f).height(3.dp).clip(CircleShape)
+                        .background(Color(0xFF26382D)).clickable {
+                            volumes[index] = if (volumes[index] > .9f) .25f else (volumes[index] + .15f).coerceAtMost(1f)
+                        }) {
+                        Box(Modifier.fillMaxWidth(volumes[index]).fillMaxHeight().clip(CircleShape)
+                            .background(if (muted[index]) Muted else tint))
                     }
                 }
                 Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(8) { beat ->
-                        val hasClip = (index + beat) % 4 == 0 || (index == 1 && beat in 1..2) || (index == 3 && beat in 4..6)
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (hasClip) colors[index].copy(alpha = .22f) else Color(0xFF17231C)).border(if (hasClip) 1.dp else 0.dp, if (hasClip) colors[index].copy(alpha = .5f) else Color.Transparent, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                        val key = index.toString() + ":" + beat.toString()
+                        val hasClip = clipKeys.contains(key)
+                        val selectedClipCell = selectedClip == key
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                                .background(if (hasClip) tint.copy(alpha = if (selectedClipCell) .34f else .20f) else Color(0xFF17231C))
+                                .border(if (selectedClipCell) 1.5.dp else if (hasClip) 1.dp else 0.dp,
+                                    if (selectedClipCell) Green else if (hasClip) tint.copy(alpha = .55f) else Color.Transparent,
+                                    RoundedCornerShape(4.dp))
+                                .clickable {
+                                    onSelect(index)
+                                    selectedClip = key
+                                    if (!hasClip) {
+                                        clipKeys.add(key)
+                                        status = "NEW CLIP CREATED  /  " + name
+                                    } else {
+                                        status = "CLIP SELECTED  /  " + name
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             if (hasClip) {
-                                Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 5.dp), verticalArrangement = Arrangement.Center) {
-                                    Text(if (index == 0) "DRUM" else if (index == 1 || index == 2) "VOCAL" else "CLIP", color = colors[index], fontSize = 6.sp, maxLines = 1)
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.Center) {
+                                    Text(if (index == 0) "DRUM" else if (index == 1 || index == 2) "VOCAL" else "CLIP",
+                                        color = tint, fontSize = 6.sp, maxLines = 1)
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
                                         repeat(9) { wave ->
-                                            Box(Modifier.weight(1f).height((4 + ((wave * 7 + index * 3) % 9)).dp).clip(CircleShape).background(colors[index].copy(alpha = .8f)))
+                                            Box(Modifier.weight(1f).height((4 + ((wave * 7 + index * 3 + beat) % 9)).dp)
+                                                .clip(CircleShape).background(tint.copy(alpha = .85f)))
                                         }
                                     }
                                 }
+                            } else {
+                                Text("+", color = Muted.copy(alpha = .6f), fontSize = 12.sp)
                             }
                         }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("+ TRACK", "DUPLICATE", "QUANTIZE", "SNAP 1/16").forEachIndexed { i, action ->
-                Text(action, modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (i == 0) Green.copy(alpha = .13f) else Panel2).padding(vertical = 7.dp), color = if (i == 0) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+        Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(status, modifier = Modifier.weight(1f), color = Green, fontSize = 6.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text("+ TRACK", modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                .background(Green.copy(alpha = .13f)).clickable {
+                    val next = names.size
+                    names.add("AUDIO " + (next + 1).toString().padStart(2, '0'))
+                    muted.add(false)
+                    solo.add(false)
+                    armed.add(false)
+                    volumes.add(.75f)
+                    onSelect(next)
+                    status = "TRACK ADDED"
+                }.padding(horizontal = 7.dp, vertical = 7.dp),
+                color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text("DUP", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
+                .clickable {
+                    val parts = selectedClip.split(":")
+                    val trackIndex = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                    val beatIndex = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    val nextBeat = (0..7).map { (beatIndex + it + 1) % 8 }
+                        .firstOrNull { !clipKeys.contains(trackIndex.toString() + ":" + it) }
+                    if (nextBeat != null) {
+                        val duplicate = trackIndex.toString() + ":" + nextBeat
+                        clipKeys.add(duplicate)
+                        selectedClip = duplicate
+                        status = "CLIP DUPLICATED"
+                    } else status = "NO EMPTY SLOT ON TRACK"
+                }.padding(horizontal = 8.dp, vertical = 7.dp),
+                color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text("DEL", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
+                .clickable {
+                    clipKeys.remove(selectedClip)
+                    status = "CLIP DELETED"
+                    selectedClip = clipKeys.firstOrNull() ?: ""
+                }.padding(horizontal = 8.dp, vertical = 7.dp),
+                color = Red, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text(snap, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
+                .clickable { snap = if (snap == "1/16") "1/8" else "1/16"; status = "SNAP " + snap }
+                .padding(horizontal = 7.dp, vertical = 7.dp),
+                color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
