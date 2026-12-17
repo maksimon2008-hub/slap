@@ -55,7 +55,7 @@ fun SlapApp() {
             Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false }, { playing = false }, wide)
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Navigation(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
+                    NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo()
                         when (page) {
@@ -143,6 +143,30 @@ private fun Metric(label: String, value: String) {
     Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
         Text(value, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun NavigationVertical(pages: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Panel).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text("WORKSPACE", color = Muted, fontSize = 8.sp, letterSpacing = 1.3.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
+        pages.forEach { item ->
+            val active = item == selected
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(if (active) Panel2 else Color.Transparent)
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 9.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(3.dp).height(16.dp).clip(CircleShape).background(if (active) Green else Color.Transparent))
+                Spacer(Modifier.width(8.dp))
+                Text(item, color = if (active) Green else Muted, fontSize = 8.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("SLAP  /  0.1", color = Muted, fontSize = 7.sp, modifier = Modifier.padding(8.dp))
     }
 }
 
