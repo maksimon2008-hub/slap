@@ -240,7 +240,7 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun MixerView(modifier: Modifier = Modifier) {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
         Section("MIXER", "MASTER OUTPUT  •  STEREO")
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(6) { channel ->
@@ -293,7 +293,7 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun BrowserView(modifier: Modifier = Modifier) {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("BROWSER", "LIBRARY / LOCAL")
         listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS").forEach {
             Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(Panel2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
