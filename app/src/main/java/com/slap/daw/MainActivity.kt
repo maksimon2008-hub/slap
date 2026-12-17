@@ -741,6 +741,7 @@ private fun MixerView(modifier: Modifier = Modifier) {
     val levels = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.78f, 0.68f, 0.55f, 0.72f, 0.62f, 0.84f) }
     val muted = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
     val solo = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
+    val panPositions = rememberSaveable(saver = snapshotStateListSaver<Int>()) { mutableStateListOf(1, 1, 1, 1, 1, 1) }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp)) {
@@ -784,6 +785,18 @@ private fun MixerView(modifier: Modifier = Modifier) {
                             .background(if (solo[channel]) Green.copy(alpha = .2f) else Color(0xFF0B120E))
                             .clickable { solo[channel] = !solo[channel] }.padding(horizontal = 7.dp, vertical = 4.dp),
                             color = if (solo[channel]) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        listOf("L", "C", "R").forEachIndexed { position, label ->
+                            val active = panPositions[channel] == position
+                            Text(label, modifier = Modifier.weight(1f).clip(RoundedCornerShape(3.dp))
+                                .background(if (active) Green.copy(alpha = .15f) else Color(0xFF0B120E))
+                                .clickable { panPositions[channel] = position }
+                                .padding(vertical = 3.dp),
+                                color = if (active) Green else Muted, fontSize = 6.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                     }
                 }
             }
