@@ -59,13 +59,13 @@ fun SlapApp() {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo()
                         when (page) {
-                            "ARRANGEMENT" -> ArrangementView(selectedTrack) { selectedTrack = it }
-                            "SESSION" -> SessionView()
-                            "PIANO ROLL" -> PianoRollView()
-                            "MIXER" -> MixerView()
-                            "INSTRUMENTS" -> InstrumentsView()
-                            "EFFECTS" -> EffectsView()
-                            else -> BrowserView()
+                            "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
+                            "SESSION" -> SessionView(Modifier.weight(1f))
+                            "PIANO ROLL" -> PianoRollView(Modifier.weight(1f))
+                            "MIXER" -> MixerView(Modifier.weight(1f))
+                            "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
+                            "EFFECTS" -> EffectsView(Modifier.weight(1f))
+                            else -> BrowserView(Modifier.weight(1f))
                         }
                     }
                 }
@@ -169,10 +169,10 @@ private fun ProjectInfo() {
 }
 
 @Composable
-private fun ArrangementView(selected: Int, onSelect: (Int) -> Unit) {
+private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val names = listOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS")
     val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("TRACKS", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp, modifier = Modifier.width(118.dp))
             listOf("1", "2", "3", "4", "5", "6", "7", "8").forEach { Text(it, color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1f)) }
@@ -205,8 +205,8 @@ private fun Section(title: String, subtitle: String = "") {
 }
 
 @Composable
-private fun SessionView() {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun SessionView(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("SESSION MATRIX", "SCENE LAUNCHER")
         repeat(4) { row ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -222,8 +222,8 @@ private fun SessionView() {
 }
 
 @Composable
-private fun PianoRollView() {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
+private fun PianoRollView(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
         Section("PIANO ROLL", "GRID 1/16  •  C MINOR")
         Spacer(Modifier.height(8.dp))
         repeat(12) { row ->
@@ -239,7 +239,7 @@ private fun PianoRollView() {
 }
 
 @Composable
-private fun MixerView() {
+private fun MixerView(modifier: Modifier = Modifier) {
     Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
         Section("MIXER", "MASTER OUTPUT  •  STEREO")
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -260,8 +260,8 @@ private fun MixerView() {
 }
 
 @Composable
-private fun InstrumentsView() {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun InstrumentsView(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("INSTRUMENTS", "SOUND GENERATORS")
         listOf("SUBTRACTIVE SYNTH", "SAMPLER", "DRUM MACHINE", "KEYS / ELECTRIC PIANO").forEachIndexed { i, name ->
             Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(9.dp)).background(Panel2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -276,8 +276,8 @@ private fun InstrumentsView() {
 }
 
 @Composable
-private fun EffectsView() {
-    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun EffectsView(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("EFFECTS RACK", "INSERT CHAIN")
         listOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION").forEachIndexed { i, name ->
             Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(9.dp)).background(Panel2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -292,7 +292,7 @@ private fun EffectsView() {
 }
 
 @Composable
-private fun BrowserView() {
+private fun BrowserView(modifier: Modifier = Modifier) {
     Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("BROWSER", "LIBRARY / LOCAL")
         listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS").forEach {
