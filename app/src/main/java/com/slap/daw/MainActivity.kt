@@ -47,17 +47,20 @@ fun SlapApp() {
     var playing by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableIntStateOf(0) }
+    var projectName by remember { mutableStateOf("MIDNIGHT DEMO") }
+    var bpm by remember { mutableIntStateOf(124) }
+    var showSettings by remember { mutableStateOf(false) }
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Header(wide)
-            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false }, { playing = false }, wide)
+            Header(wide, projectName) { showSettings = true }
+            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false }, { playing = false }, bpm, wide)
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProjectInfo()
+                        ProjectInfo(projectName)
                         when (page) {
                             "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
                             "SESSION" -> SessionView(Modifier.weight(1f))
@@ -71,7 +74,7 @@ fun SlapApp() {
                 }
             } else {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
-                ProjectInfo()
+                ProjectInfo(projectName)
                 when (page) {
                     "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
                     "SESSION" -> SessionView(Modifier.weight(1f))
@@ -84,11 +87,81 @@ fun SlapApp() {
             }
             Footer(wide)
         }
+        if (showSettings) {
+            ProjectSettingsDialog(
+                projectName = projectName,
+                onNameChange = { projectName = it },
+                bpm = bpm,
+                onBpmChange = { bpm = it },
+                onClose = { showSettings = false }
+            )
+        }
     }
 }
 
 @Composable
-private fun Header(wide: Boolean) {
+private fun ProjectSettingsDialog(
+    projectName: String,
+    onNameChange: (String) -> Unit,
+    bpm: Int,
+    onBpmChange: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Panel,
+        titleContentColor = White,
+        textContentColor = Muted,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PROJECT SETTINGS", fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("EDIT SESSION DETAILS", color = Muted, fontSize = 8.sp)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = projectName,
+                    onValueChange = onNameChange,
+                    label = { Text("PROJECT NAME") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = White,
+                        unfocusedTextColor = White,
+                        focusedBorderColor = Green,
+                        unfocusedBorderColor = Line,
+                        focusedLabelColor = Green,
+                        cursorColor = Green
+                    )
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("TEMPO", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text(bpm.toString() + " BPM", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = bpm.toFloat(),
+                    onValueChange = { onBpmChange(it.toInt()) },
+                    valueRange = 60f..200f,
+                    colors = SliderDefaults.colors(thumbColor = Green, activeTrackColor = Green, inactiveTrackColor = Line)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("60", color = Muted, fontSize = 7.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("200 BPM", color = Muted, fontSize = 7.sp)
+                }
+                Text("TIME SIGNATURE  4/4     KEY  F MINOR", color = Muted, fontSize = 8.sp, letterSpacing = .5.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("DONE", color = Green, fontWeight = FontWeight.Bold) }
+        }
+    )
+}
+
+@Composable
+private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF87918B)), contentAlignment = Alignment.Center) {
             Text("S", color = Color.White, fontWeight = FontWeight.Black, fontSize = 23.sp)
@@ -100,16 +173,16 @@ private fun Header(wide: Boolean) {
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
-            Text("MIDNIGHT DEMO", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(projectName, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text("ALL CHANGES SAVED", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Icon(Icons.Default.Settings, null, tint = Muted)
+        Icon(Icons.Default.Settings, null, tint = Muted, modifier = Modifier.clickable { onSettings() })
     }
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, wide: Boolean) {
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, wide: Boolean) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
@@ -123,7 +196,7 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
             Text("BAR 01 : BEAT 01", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.weight(1f))
-        Metric("BPM", "124")
+        Metric("BPM", bpm.toString())
         Metric("METER", "4/4")
         if (wide) Metric("KEY", "F MIN")
         Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.padding(horizontal = 8.dp))
@@ -181,10 +254,10 @@ private fun Navigation(pages: List<String>, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun ProjectInfo() {
+private fun ProjectInfo(projectName: String) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("PROJECT / ", color = Muted, fontSize = 9.sp)
-        Text("UNTITLED SESSION 01", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(projectName.uppercase(), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Spacer(Modifier.weight(1f))
         Text("120 BARS", color = Muted, fontSize = 8.sp)
         Spacer(Modifier.width(10.dp))
