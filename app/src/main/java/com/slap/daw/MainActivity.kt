@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 private val Bg = Color(0xFF080D0B)
 private val Panel = Color(0xFF101A15)
@@ -50,12 +51,19 @@ fun SlapApp() {
     var projectName by remember { mutableStateOf("MIDNIGHT DEMO") }
     var bpm by remember { mutableIntStateOf(124) }
     var showSettings by remember { mutableStateOf(false) }
+    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(playing, recording) {
+        while (playing || recording) {
+            delay(1000L)
+            elapsedSeconds += 1
+        }
+    }
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide, projectName) { showSettings = true }
-            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false }, { playing = false }, bpm, wide)
+            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, elapsedSeconds, wide)
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
@@ -184,7 +192,7 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, wide: Boolean) {
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, elapsedSeconds: Int, wide: Boolean) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
@@ -193,9 +201,16 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
         Spacer(Modifier.width(4.dp))
         Box(Modifier.width(1.dp).height(28.dp).background(Line))
         Spacer(Modifier.width(5.dp))
+        val hours = (elapsedSeconds / 3600).toString().padStart(2, '0')
+        val minutes = ((elapsedSeconds % 3600) / 60).toString().padStart(2, '0')
+        val seconds = (elapsedSeconds % 60).toString().padStart(2, '0')
+        val totalBeats = (elapsedSeconds * bpm / 60f).toInt()
+        val bar = totalBeats / 4 + 1
+        val beat = totalBeats % 4 + 1
         Column {
-            Text("00:00:00", color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text("BAR 01 : BEAT 01", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+            Text(hours + ":" + minutes + ":" + seconds, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text("BAR " + bar.toString().padStart(2, '0') + " : BEAT " + beat.toString().padStart(2, '0'),
+                color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.weight(1f))
         Metric("BPM", bpm.toString())
