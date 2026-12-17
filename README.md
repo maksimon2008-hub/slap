@@ -2,11 +2,13 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Interactive interface 0.2.0
+## Current milestone: Interactive interface 0.3.0
 
 - Adaptive landscape and portrait workspace layouts
 - Arrangement timeline with selectable tracks and interactive Mute / Solo / Record-arm controls
-- Arrangement timeline with bar ruler, colored clip regions and waveform-style previews
+- Arrangement editor with an editable track list, clip creation, selection, duplication and deletion
+- Per-track Mute / Solo / Record-arm states and adjustable visual level
+- Simulated transport clock and bar / beat display while Play or Record is active
 - Session matrix with selectable clips, scene launch states, add/delete clip controls
 - Piano Roll with a 12-pitch keyboard, 16-step note grid, note toggling and velocity lane
 - Mixer with per-channel gain, mute / solo controls and level meters
@@ -17,7 +19,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Custom minimalist grey-and-white S launcher icon
 - Dark emerald retro-futurist visual system
 
-This milestone is still intentionally visual-only. Audio recording, playback, MIDI processing, effects processing and export are not implemented.
+This milestone remains a visual prototype. The transport clock is simulated; there is no audio engine yet. Audio recording, sound playback, MIDI processing, effect processing and export are not implemented.
 
 ## Build locally
 
