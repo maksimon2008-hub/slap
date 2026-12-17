@@ -786,7 +786,8 @@ private fun MixerView(modifier: Modifier = Modifier) {
                             .clickable { solo[channel] = !solo[channel] }.padding(horizontal = 7.dp, vertical = 4.dp),
                             color = if (solo[channel]) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PAN", color = Muted, fontSize = 6.sp, modifier = Modifier.padding(end = 1.dp))
                         listOf("L", "C", "R").forEachIndexed { position, label ->
                             val active = panPositions[channel] == position
                             Text(label, modifier = Modifier.weight(1f).clip(RoundedCornerShape(3.dp))
@@ -953,7 +954,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
                 placeholder = { Text("SEARCH SAMPLES", color = Muted, fontSize = 8.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(15.dp)) },
                 singleLine = true,
-                modifier = Modifier.widthIn(min = 130.dp, max = 190.dp).height(54.dp),
+                modifier = Modifier.widthIn(min = 130.dp, max = 190.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White,
                     unfocusedTextColor = White,
@@ -1028,7 +1029,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  VISUAL BUILD 0.3.1", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  VISUAL BUILD 0.3.6", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
