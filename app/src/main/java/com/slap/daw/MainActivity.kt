@@ -821,13 +821,21 @@ private fun InstrumentsView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun EffectsView(modifier: Modifier = Modifier) {
-    val names = listOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION")
-    val enabled = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(true, false, false, false) }
-    val mix = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.65f, 0.42f, 0.28f, 0.58f) }
+    val catalog = listOf("CHORUS", "STEREO DELAY", "PHASER", "GATE")
+    val names = rememberSaveable(saver = snapshotStateListSaver<String>()) {
+        mutableStateListOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION")
+    }
+    val enabled = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) {
+        mutableStateListOf(true, false, false, false)
+    }
+    val mix = rememberSaveable(saver = snapshotStateListSaver<Float>()) {
+        mutableStateListOf(0.65f, 0.42f, 0.28f, 0.58f)
+    }
+    var rackStatus by rememberSaveable { mutableStateOf("INSERT CHAIN READY") }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section("EFFECTS RACK", "INSERT CHAIN  /  4 SLOTS")
+        Section("EFFECTS RACK", "INSERT CHAIN  /  " + names.size + " SLOTS")
         names.forEachIndexed { index, name ->
             Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(9.dp))
                 .background(if (enabled[index]) Panel2 else Color(0xFF0C130F))
@@ -848,13 +856,29 @@ private fun EffectsView(modifier: Modifier = Modifier) {
                 Text(if (enabled[index]) "ON" else "OFF",
                     modifier = Modifier.clip(RoundedCornerShape(5.dp))
                         .background(if (enabled[index]) Green.copy(alpha = .15f) else Panel)
-                        .clickable { enabled[index] = !enabled[index] }.padding(horizontal = 9.dp, vertical = 7.dp),
+                        .clickable {
+                            enabled[index] = !enabled[index]
+                            rackStatus = name + if (enabled[index]) " ENABLED" else " BYPASSED"
+                        }.padding(horizontal = 9.dp, vertical = 7.dp),
                     color = if (enabled[index]) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(rackStatus, color = Muted, fontSize = 7.sp, modifier = Modifier.weight(1f), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("＋ ADD EFFECT", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Green.copy(alpha = .12f)).padding(horizontal = 10.dp, vertical = 7.dp))
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Green.copy(alpha = .12f))
+                    .clickable {
+                        val next = catalog.firstOrNull { !names.contains(it) }
+                        if (next != null && names.size < 8) {
+                            names.add(next)
+                            enabled.add(false)
+                            mix.add(.35f)
+                            rackStatus = next + " ADDED TO RACK"
+                        } else {
+                            rackStatus = "MAXIMUM EFFECT SLOTS REACHED"
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 7.dp))
         }
     }
 }
@@ -863,21 +887,41 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 private fun BrowserView(modifier: Modifier = Modifier) {
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    val assets = when (selected) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedAsset by rememberSaveable { mutableStateOf("808_KICK_DEEP.wav") }
+    var browserMessage by rememberSaveable { mutableStateOf("SELECT A SAMPLE") }
+    val sourceAssets = when (selected) {
         0 -> listOf("808_KICK_DEEP.wav", "SNARE_DUST_04.wav", "CLAP_TIGHT_02.wav", "HAT_OPEN_07.wav")
         1 -> listOf("VOCAL_AH_01.wav", "BREATH_FX_03.wav", "CHOP_HIGH_02.wav", "ADLIB_TEXTURE.wav")
         2 -> listOf("ACID_LINE_124.wav", "DARK_PLUCK_08.wav", "ARP_MINOR_02.wav", "KEYS_LOOP_04.wav")
         3 -> listOf("ROOM_TONE.wav", "TAPE_HISS.wav", "NIGHT_WIND.wav", "REVERSE_WASH.wav")
         else -> listOf("NO USER FILES", "IMPORT AUDIO TO START")
     }
-    var selectedAsset by rememberSaveable { mutableStateOf("808_KICK_DEEP.wav") }
+    val assets = sourceAssets.filter { it.contains(query, ignoreCase = true) }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Section("BROWSER", "LIBRARY / LOCAL")
-            Spacer(Modifier.width(8.dp))
-            Text("SEARCH  ⌕", color = Muted, fontSize = 7.sp, modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2).padding(horizontal = 8.dp, vertical = 6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("BROWSER", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("LIBRARY / LOCAL", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("SEARCH SAMPLES", color = Muted, fontSize = 8.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(15.dp)) },
+                singleLine = true,
+                modifier = Modifier.widthIn(min = 130.dp, max = 190.dp).height(54.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = White,
+                    unfocusedTextColor = White,
+                    focusedBorderColor = Green,
+                    unfocusedBorderColor = Line,
+                    cursorColor = Green
+                )
+            )
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(.9f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF0B130E)).padding(6.dp),
@@ -889,6 +933,8 @@ private fun BrowserView(modifier: Modifier = Modifier) {
                         .clickable {
                             selected = index
                             selectedAsset = ""
+                            query = ""
+                            browserMessage = category + " SELECTED"
                         }.padding(horizontal = 7.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FolderOpen, null, tint = if (selected == index) Green else Muted, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(6.dp))
@@ -898,26 +944,41 @@ private fun BrowserView(modifier: Modifier = Modifier) {
             }
             Column(Modifier.weight(1.35f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(categories[selected], color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                assets.forEachIndexed { index, asset ->
-                    Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(7.dp))
-                        .background(if (selectedAsset == asset) Green.copy(alpha = .12f) else Panel2)
-                        .border(1.dp, if (selectedAsset == asset) Green.copy(alpha = .45f) else Line, RoundedCornerShape(7.dp))
-                        .clickable { selectedAsset = asset }.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.GraphicEq, null, tint = if (selectedAsset == asset) Green else Muted, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(asset, color = White, fontSize = 7.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                            Text(if (selected == 4) "LOCAL FILE" else "WAV  /  44.1 KHZ", color = Muted, fontSize = 6.sp)
+                if (assets.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("NO MATCHING SAMPLES", color = Muted, fontSize = 8.sp)
+                    }
+                } else {
+                    assets.forEach { asset ->
+                        Row(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(7.dp))
+                            .background(if (selectedAsset == asset) Green.copy(alpha = .12f) else Panel2)
+                            .border(1.dp, if (selectedAsset == asset) Green.copy(alpha = .45f) else Line, RoundedCornerShape(7.dp))
+                            .clickable {
+                                selectedAsset = asset
+                                browserMessage = asset + " SELECTED"
+                            }.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.GraphicEq, null, tint = if (selectedAsset == asset) Green else Muted, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(asset, color = White, fontSize = 7.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(if (selected == 4) "LOCAL FILE" else "WAV  /  44.1 KHZ", color = Muted, fontSize = 6.sp)
+                            }
+                            Text(if (selectedAsset == asset) "✓" else "＋", color = Green, fontSize = 10.sp)
                         }
-                        Text(if (selectedAsset == asset) "✓" else "＋", color = Green, fontSize = 10.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(browserMessage, color = Muted, fontSize = 6.sp, modifier = Modifier.weight(1f), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text("PREVIEW", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .12f)).padding(horizontal = 10.dp, vertical = 7.dp))
-                    Spacer(Modifier.width(6.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .12f))
+                            .clickable { browserMessage = "PREVIEW READY  /  " + selectedAsset }
+                            .padding(horizontal = 10.dp, vertical = 7.dp))
                     Text("ADD TO TRACK", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2).padding(horizontal = 10.dp, vertical = 7.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
+                            .clickable { browserMessage = "QUEUED  /  " + selectedAsset }
+                            .padding(horizontal = 10.dp, vertical = 7.dp))
                 }
             }
         }
