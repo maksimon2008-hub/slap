@@ -174,7 +174,7 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
             Text(projectName, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text("ALL CHANGES SAVED", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
+            Text("VISUAL PREVIEW", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
         }
         Spacer(Modifier.width(12.dp))
         Icon(Icons.Default.Settings, null, tint = Muted, modifier = Modifier.clickable { onSettings() })
@@ -754,7 +754,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  VISUAL BUILD 0.1.0", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  VISUAL BUILD 0.2.0", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
