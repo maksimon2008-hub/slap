@@ -74,16 +74,16 @@ fun SlapApp() {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide, projectName) { showSettings = true }
-            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, meter, keySignature, elapsedSeconds, wide)
+            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, meter, keySignature, elapsedSeconds, wide) { showSettings = true }
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProjectInfo(projectName)
+                        ProjectInfo(projectName, meter, keySignature)
                         when (page) {
                             "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
                             "SESSION" -> SessionView(Modifier.weight(1f))
-                            "PIANO ROLL" -> PianoRollView(Modifier.weight(1f))
+                            "PIANO ROLL" -> PianoRollView(keySignature, Modifier.weight(1f))
                             "MIXER" -> MixerView(Modifier.weight(1f))
                             "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
                             "EFFECTS" -> EffectsView(Modifier.weight(1f))
@@ -262,7 +262,7 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean) {
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
@@ -287,7 +287,9 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
         Metric("BPM", bpm.toString())
         Metric("METER", meter)
         if (wide) Metric("KEY", keySignature)
-        Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.padding(horizontal = 8.dp))
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Default.Tune, null, tint = Green)
+        }
     }
 }
 
@@ -342,13 +344,16 @@ private fun Navigation(pages: List<String>, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun ProjectInfo(projectName: String) {
+private fun ProjectInfo(projectName: String, meter: String, keySignature: String) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("PROJECT / ", color = Muted, fontSize = 9.sp)
         Text(projectName.uppercase(), modifier = Modifier.weight(1f), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
         Text("120 BARS", color = Muted, fontSize = 8.sp)
-        Spacer(Modifier.width(10.dp))
-        Text("SNAP  1/16", color = Green, fontSize = 8.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(meter, color = Muted, fontSize = 8.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(keySignature, color = Green, fontSize = 8.sp)
     }
 }
 
@@ -621,7 +626,7 @@ private fun SessionView(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PianoRollView(modifier: Modifier = Modifier) {
+private fun PianoRollView(keySignature: String, modifier: Modifier = Modifier) {
     val pitchNames = listOf("C6", "B5", "A#5", "A5", "G#5", "G5", "F#5", "F5", "E5", "D#5", "D5", "C#5")
     val blackKeys = setOf(1, 2, 4, 6, 7, 9, 10)
     val notes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
@@ -644,7 +649,7 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("PIANO ROLL", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("MIDI EDITOR  /  C MINOR", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("MIDI EDITOR  /  " + keySignature, color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
             }
             Spacer(Modifier.weight(1f))
             Text(if (drawMode) "DRAW" else "SELECT",
