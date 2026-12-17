@@ -274,34 +274,190 @@ private fun Section(title: String, subtitle: String = "") {
 
 @Composable
 private fun SessionView(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section("SESSION MATRIX", "SCENE LAUNCHER")
-        repeat(4) { row ->
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("TRACK 0${row+1}", color = Muted, fontSize = 8.sp, modifier = Modifier.width(62.dp).align(Alignment.CenterVertically))
+    val tracks = listOf("DRUMS", "BASS", "CHORDS", "VOCALS")
+    val trackColors = listOf(Green, Color(0xFFD49A68), Color(0xFF76B7D7), Color(0xFFB58B9B))
+    val clips = remember { mutableStateListOf("0:0", "0:2", "1:1", "2:0", "2:3", "3:2") }
+    var selectedClip by remember { mutableStateOf("0:0") }
+    var launchedScene by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
+            .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("SESSION MATRIX", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("CLIP LAUNCHER  /  4 TRACKS · 4 SCENES", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("STOP ALL", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
+                .clickable { launchedScene = -1 }.padding(horizontal = 9.dp, vertical = 7.dp),
+                color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.width(72.dp).height(34.dp), contentAlignment = Alignment.CenterStart) {
+                Text("TRACK", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+            }
+            repeat(4) { scene ->
+                val active = launchedScene == scene
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
+                        .background(if (active) Green.copy(alpha = .14f) else Panel2)
+                        .border(1.dp, if (active) Green.copy(alpha = .55f) else Line, RoundedCornerShape(7.dp))
+                        .clickable { launchedScene = scene }.padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("SCENE 0" + (scene + 1), color = if (active) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    Text(if (active) "PLAYING" else "▶ LAUNCH", color = if (active) Green else White, fontSize = 7.sp)
+                }
+            }
+        }
+
+        tracks.forEachIndexed { row, track ->
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.width(72.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    Text(track, color = White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("CH 0" + (row + 1), color = Muted, fontSize = 7.sp)
+                }
                 repeat(4) { col ->
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if ((row+col)%3==0) Color(0xFF203A2A) else Panel2).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                        Text(if ((row+col)%3==0) "CLIP 0${col+1}" else "+", color = if ((row+col)%3==0) Green else Muted, fontSize = 9.sp)
+                    val key = row.toString() + ":" + col.toString()
+                    val exists = clips.contains(key)
+                    val selected = selectedClip == key
+                    val tint = trackColors[row]
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                            .background(if (exists) tint.copy(alpha = if (selected) .22f else .12f) else Color(0xFF0B120E))
+                            .border(if (selected) 1.5.dp else 1.dp, if (selected) Green else if (exists) tint.copy(alpha = .5f) else Line, RoundedCornerShape(8.dp))
+                            .clickable {
+                                selectedClip = key
+                                if (!exists) clips.add(key)
+                            }.padding(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (exists) {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                Text("CLIP 0" + (col + 1), color = tint, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Row(Modifier.fillMaxWidth().height(16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    repeat(9) { bar ->
+                                        Box(Modifier.weight(1f).height((5 + ((bar * 5 + row * 3 + col) % 12)).dp)
+                                            .clip(CircleShape).background(tint.copy(alpha = .8f)))
+                                    }
+                                }
+                                Text(if (selected) "SELECTED" else "READY", color = if (selected) Green else Muted, fontSize = 6.sp)
+                            }
+                        } else {
+                            Text("+", color = Muted, fontSize = 18.sp, fontWeight = FontWeight.Light)
+                        }
                     }
                 }
             }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("SELECTED  " + selectedClip.replace(":", " / "), color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("+ EMPTY CLIP", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Green.copy(alpha = .13f))
+                .clickable {
+                    val empty = (0..3).flatMap { r -> (0..3).map { col -> r.toString() + ":" + col.toString() } }
+                        .firstOrNull { !clips.contains(it) }
+                    if (empty != null) {
+                        clips.add(empty)
+                        selectedClip = empty
+                    }
+                }.padding(horizontal = 8.dp, vertical = 7.dp), color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text("DELETE", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
+                .clickable { clips.remove(selectedClip) }.padding(horizontal = 8.dp, vertical = 7.dp),
+                color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun PianoRollView(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
-        Section("PIANO ROLL", "GRID 1/16  •  C MINOR")
-        Spacer(Modifier.height(8.dp))
-        repeat(12) { row ->
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (row%2==0) "C${5-row/2}" else "—", color = Muted, fontSize = 7.sp, modifier = Modifier.width(25.dp).align(Alignment.CenterVertically))
-                repeat(16) { col ->
-                    val note = (row==2 && col in 1..4) || (row==5 && col in 5..8) || (row==8 && col in 10..13)
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (note) Green.copy(alpha=.78f) else if (col%4==0) Panel2 else Color(0xFF0C130F)))
+    val pitchNames = listOf("C6", "B5", "A#5", "A5", "G#5", "G5", "F#5", "F5", "E5", "D#5", "D5", "C#5")
+    val blackKeys = setOf(1, 2, 4, 6, 7, 9, 10)
+    val notes = remember { mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12") }
+    var selectedNote by remember { mutableStateOf("2:1") }
+    var velocity by remember { mutableIntStateOf(92) }
+
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
+            .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("PIANO ROLL", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("MIDI EDITOR  /  C MINOR", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("DRAW", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .13f)).padding(horizontal = 9.dp, vertical = 6.dp))
+            Text("SNAP 1/16", color = Muted, fontSize = 8.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("PITCH", color = Muted, fontSize = 7.sp, modifier = Modifier.width(34.dp))
+            repeat(16) { step ->
+                Text((step + 1).toString().padStart(2, '0'), modifier = Modifier.weight(1f),
+                    color = if (step % 4 == 0) Green else Muted, fontSize = 6.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            pitchNames.forEachIndexed { row, pitch ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.width(34.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp))
+                        .background(if (blackKeys.contains(row)) Color(0xFF202B24) else Color(0xFFCBD4CC)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(pitch, color = if (blackKeys.contains(row)) White else Color(0xFF18221B), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                    repeat(16) { col ->
+                        val key = row.toString() + ":" + col.toString()
+                        val isNote = notes.contains(key)
+                        val selected = selectedNote == key
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp))
+                                .background(if (isNote) Green.copy(alpha = .88f) else if (col % 4 == 0) Panel2 else if (blackKeys.contains(row)) Color(0xFF0A100D) else Color(0xFF111B15))
+                                .border(if (selected) 1.5.dp else .4.dp, if (selected) White else Line.copy(alpha = .55f), RoundedCornerShape(2.dp))
+                                .clickable {
+                                    selectedNote = key
+                                    if (isNote) notes.remove(key) else notes.add(key)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isNote) Box(Modifier.fillMaxWidth(.82f).fillMaxHeight(.58f).clip(RoundedCornerShape(3.dp))
+                                .background(if (selected) Color(0xFFE7F7E9) else Color(0xFF5EBE7A)))
+                        }
+                    }
                 }
             }
+        }
+
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(54.dp)) {
+                Text("VELOCITY", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(velocity.toString(), color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(3.dp))
+            repeat(16) { step ->
+                val active = step % 2 == 0
+                Box(Modifier.weight(1f).fillMaxHeight().clickable { velocity = 50 + (step * 3) }
+                    .padding(horizontal = 2.dp, vertical = 3.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(if (active) (0.35f + (step % 5) * .12f) else .12f)
+                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                        .background(if (active) Green.copy(alpha = .72f) else Panel2))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("NOTES  " + notes.size, color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("SELECTED  " + selectedNote.replace(":", " / "), color = Muted, fontSize = 7.sp)
+            Text("CLEAR", modifier = Modifier.padding(start = 10.dp).clickable { notes.clear() }, color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
