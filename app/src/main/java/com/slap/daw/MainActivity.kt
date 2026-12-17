@@ -59,6 +59,8 @@ fun SlapApp() {
     var selectedTrack by rememberSaveable { mutableIntStateOf(0) }
     var projectName by rememberSaveable { mutableStateOf("MIDNIGHT DEMO") }
     var bpm by rememberSaveable { mutableIntStateOf(124) }
+    var meter by rememberSaveable { mutableStateOf("4/4") }
+    var keySignature by rememberSaveable { mutableStateOf("F MIN") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(playing, recording) {
@@ -72,7 +74,7 @@ fun SlapApp() {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide, projectName) { showSettings = true }
-            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, elapsedSeconds, wide)
+            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, meter, keySignature, elapsedSeconds, wide)
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
@@ -110,6 +112,10 @@ fun SlapApp() {
                 onNameChange = { projectName = it },
                 bpm = bpm,
                 onBpmChange = { bpm = it },
+                meter = meter,
+                onMeterChange = { meter = it },
+                keySignature = keySignature,
+                onKeyChange = { keySignature = it },
                 onClose = { showSettings = false }
             )
         }
@@ -122,6 +128,10 @@ private fun ProjectSettingsDialog(
     onNameChange: (String) -> Unit,
     bpm: Int,
     onBpmChange: (Int) -> Unit,
+    meter: String,
+    onMeterChange: (String) -> Unit,
+    keySignature: String,
+    onKeyChange: (String) -> Unit,
     onClose: () -> Unit
 ) {
     AlertDialog(
@@ -168,13 +178,64 @@ private fun ProjectSettingsDialog(
                     Spacer(Modifier.weight(1f))
                     Text("200 BPM", color = Muted, fontSize = 7.sp)
                 }
-                Text("TIME SIGNATURE  4/4     KEY  F MINOR", color = Muted, fontSize = 8.sp, letterSpacing = .5.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SettingsSelector(
+                        Modifier.weight(1f),
+                        "TIME SIGNATURE",
+                        meter,
+                        listOf("4/4", "3/4", "6/8", "5/4", "7/8"),
+                        onMeterChange
+                    )
+                    SettingsSelector(
+                        Modifier.weight(1f),
+                        "KEY",
+                        keySignature,
+                        listOf("C MAJ", "C MIN", "D MAJ", "D MIN", "E MAJ", "E MIN", "F MAJ", "F MIN", "G MAJ", "G MIN", "A MAJ", "A MIN"),
+                        onKeyChange
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = onClose) { Text("DONE", color = Green, fontWeight = FontWeight.Bold) }
         }
     )
+}
+
+@Composable
+private fun SettingsSelector(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    options: List<String>,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier) {
+        Text(label, color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+        Box {
+            Text(
+                value + "  ▾",
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                    .background(Panel2).clickable { expanded = true }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                color = Green,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option, color = if (option == value) Green else White, fontSize = 11.sp) },
+                        onClick = {
+                            onSelected(option)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -201,7 +262,7 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, elapsedSeconds: Int, wide: Boolean) {
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
@@ -214,8 +275,9 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
         val minutes = ((elapsedSeconds % 3600) / 60).toString().padStart(2, '0')
         val seconds = (elapsedSeconds % 60).toString().padStart(2, '0')
         val totalBeats = (elapsedSeconds * bpm / 60f).toInt()
-        val bar = totalBeats / 4 + 1
-        val beat = totalBeats % 4 + 1
+        val beatsPerBar = meter.substringBefore("/").toIntOrNull() ?: 4
+        val bar = totalBeats / beatsPerBar + 1
+        val beat = totalBeats % beatsPerBar + 1
         Column {
             Text(hours + ":" + minutes + ":" + seconds, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text("BAR " + bar.toString().padStart(2, '0') + " : BEAT " + beat.toString().padStart(2, '0'),
@@ -223,8 +285,8 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
         }
         Spacer(Modifier.weight(1f))
         Metric("BPM", bpm.toString())
-        Metric("METER", "4/4")
-        if (wide) Metric("KEY", "F MIN")
+        Metric("METER", meter)
+        if (wide) Metric("KEY", keySignature)
         Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.padding(horizontal = 8.dp))
     }
 }
