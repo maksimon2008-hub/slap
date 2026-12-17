@@ -2,7 +2,7 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Interactive interface 0.3.5
+## Current milestone: Interactive interface 0.3.6
 
 - Adaptive landscape and portrait workspace layouts
 - Project, transport, arrangement, session and editor controls retain their state through orientation changes
