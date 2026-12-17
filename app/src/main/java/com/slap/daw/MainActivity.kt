@@ -1,0 +1,317 @@
+package com.slap.daw
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Bg = Color(0xFF080D0B)
+private val Panel = Color(0xFF101A15)
+private val Panel2 = Color(0xFF17251D)
+private val Line = Color(0xFF26382D)
+private val Green = Color(0xFF9BE3AE)
+private val Muted = Color(0xFF82958A)
+private val White = Color(0xFFEAF2EC)
+private val Red = Color(0xFFE46D68)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(8,13,11)
+        window.navigationBarColor = android.graphics.Color.rgb(8,13,11)
+        setContent { SlapApp() }
+    }
+}
+
+@Composable
+fun SlapApp() {
+    var page by remember { mutableStateOf("ARRANGEMENT") }
+    var playing by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var selectedTrack by remember { mutableIntStateOf(0) }
+    val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
+    BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
+        val wide = maxWidth > maxHeight
+        Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Header(wide)
+            Transport(playing, recording, { playing = !playing }, { recording = !recording }, { playing = false; recording = false }, wide)
+            if (wide) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Navigation(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProjectInfo()
+                        when (page) {
+                            "ARRANGEMENT" -> ArrangementView(selectedTrack) { selectedTrack = it }
+                            "SESSION" -> SessionView()
+                            "PIANO ROLL" -> PianoRollView()
+                            "MIXER" -> MixerView()
+                            "INSTRUMENTS" -> InstrumentsView()
+                            "EFFECTS" -> EffectsView()
+                            else -> BrowserView()
+                        }
+                    }
+                }
+            } else {
+                Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
+                ProjectInfo()
+                when (page) {
+                    "ARRANGEMENT" -> ArrangementView(selectedTrack) { selectedTrack = it }
+                    "SESSION" -> SessionView()
+                    "PIANO ROLL" -> PianoRollView()
+                    "MIXER" -> MixerView()
+                    "INSTRUMENTS" -> InstrumentsView()
+                    "EFFECTS" -> EffectsView()
+                    else -> BrowserView()
+                }
+            }
+            Footer(wide)
+        }
+    }
+}
+
+@Composable
+private fun Header(wide: Boolean) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF87918B)), contentAlignment = Alignment.Center) {
+            Text("S", color = Color.White, fontWeight = FontWeight.Black, fontSize = 23.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text("SLAP", color = White, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 17.sp)
+            Text("PERSONAL AUDIO WORKSTATION", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text("MIDNIGHT DEMO", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("ALL CHANGES SAVED", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Default.Settings, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, wide: Boolean) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TransportButton("●", "REC", recording, Red, onRecord)
+        TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
+        TransportButton("Ⅱ", "PAUSE", false, Muted) { }
+        TransportButton("■", "STOP", false, Muted, onStop)
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.width(1.dp).height(28.dp).background(Line))
+        Spacer(Modifier.width(5.dp))
+        Column {
+            Text("00:00:00", color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text("BAR 01 : BEAT 01", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Metric("BPM", "124")
+        Metric("METER", "4/4")
+        if (wide) Metric("KEY", "F MIN")
+        Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.padding(horizontal = 8.dp))
+    }
+}
+
+@Composable
+private fun TransportButton(symbol: String, label: String, active: Boolean, tint: Color, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(9.dp)).background(if (active) tint.copy(alpha = .16f) else Panel2).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(symbol, color = tint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = if (active) tint else Muted, fontSize = 7.sp, letterSpacing = .7.sp)
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
+        Text(value, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Navigation(pages: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(12.dp)).background(Panel).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        pages.forEach { item ->
+            val active = item == selected
+            Text(item, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Panel2 else Color.Transparent).clickable { onSelect(item) }.padding(horizontal = 11.dp, vertical = 10.dp), color = if (active) Green else Muted, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, letterSpacing = .5.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ProjectInfo() {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("PROJECT / ", color = Muted, fontSize = 9.sp)
+        Text("UNTITLED SESSION 01", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        Text("120 BARS", color = Muted, fontSize = 8.sp)
+        Spacer(Modifier.width(10.dp))
+        Text("SNAP  1/16", color = Green, fontSize = 8.sp)
+    }
+}
+
+@Composable
+private fun ArrangementView(selected: Int, onSelect: (Int) -> Unit) {
+    val names = listOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS")
+    val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("TRACKS", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp, modifier = Modifier.width(118.dp))
+            listOf("1", "2", "3", "4", "5", "6", "7", "8").forEach { Text(it, color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1f)) }
+        }
+        names.forEachIndexed { index, name ->
+            Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == index) Panel2 else Color(0xFF0C130F)).clickable { onSelect(index) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.width(104.dp)) {
+                    Text(name, color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("M   S   ARM", color = Muted, fontSize = 7.sp)
+                }
+                Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(8) { beat ->
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if ((index + beat) % 4 == 0) colors[index].copy(alpha = .30f) else Color(0xFF17231C)), contentAlignment = Alignment.Center) {
+                            if ((index + beat) % 4 == 0) Text(if (index == 0) "PATTERN" else "AUDIO", color = colors[index], fontSize = 6.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, subtitle: String = "") {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Spacer(Modifier.weight(1f))
+        Text(subtitle, color = Muted, fontSize = 8.sp)
+    }
+}
+
+@Composable
+private fun SessionView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("SESSION MATRIX", "SCENE LAUNCHER")
+        repeat(4) { row ->
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("TRACK 0${row+1}", color = Muted, fontSize = 8.sp, modifier = Modifier.width(62.dp).align(Alignment.CenterVertically))
+                repeat(4) { col ->
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if ((row+col)%3==0) Color(0xFF203A2A) else Panel2).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                        Text(if ((row+col)%3==0) "CLIP 0${col+1}" else "+", color = if ((row+col)%3==0) Green else Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PianoRollView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
+        Section("PIANO ROLL", "GRID 1/16  •  C MINOR")
+        Spacer(Modifier.height(8.dp))
+        repeat(12) { row ->
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (row%2==0) "C${5-row/2}" else "—", color = Muted, fontSize = 7.sp, modifier = Modifier.width(25.dp).align(Alignment.CenterVertically))
+                repeat(16) { col ->
+                    val note = (row==2 && col in 1..4) || (row==5 && col in 5..8) || (row==8 && col in 10..13)
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (note) Green.copy(alpha=.78f) else if (col%4==0) Panel2 else Color(0xFF0C130F)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MixerView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp)) {
+        Section("MIXER", "MASTER OUTPUT  •  STEREO")
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(6) { channel ->
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Panel2).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(listOf("DRUMS","VOCAL","DBL","BASS","KEYS","MASTER")[channel], color = White, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.weight(1f).width(9.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF0A110D)), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(if(channel==5) .72f else .48f).background(if(channel==5) Green else Color(0xFF548C69)))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("0.0 dB", color = Muted, fontSize = 7.sp)
+                    Text("M   S", color = Muted, fontSize = 8.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstrumentsView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("INSTRUMENTS", "SOUND GENERATORS")
+        listOf("SUBTRACTIVE SYNTH", "SAMPLER", "DRUM MACHINE", "KEYS / ELECTRIC PIANO").forEachIndexed { i, name ->
+            Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(9.dp)).background(Panel2).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("0${i+1}", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(12.dp))
+                Text(name, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("OPEN  ↗", color = Muted, fontSize = 8.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EffectsView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("EFFECTS RACK", "INSERT CHAIN")
+        listOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION").forEachIndexed { i, name ->
+            Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(9.dp)).background(Panel2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if(i==0) Green else Muted))
+                Spacer(Modifier.width(10.dp))
+                Text(name, color = White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(if(i==0) "ACTIVE" else "BYPASS", color = if(i==0) Green else Muted, fontSize = 8.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserView() {
+    Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("BROWSER", "LIBRARY / LOCAL")
+        listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS").forEach {
+            Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(Panel2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.FolderOpen, null, tint = Green, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(it, color = White, fontSize = 9.sp)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight, null, tint = Muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(wide: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SLAP  /  VISUAL BUILD 0.1.0", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Spacer(Modifier.weight(1f))
+        Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
+    }
+}
