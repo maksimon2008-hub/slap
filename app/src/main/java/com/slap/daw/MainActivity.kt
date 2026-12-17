@@ -200,27 +200,54 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
     val solo = remember { mutableStateListOf(false, false, false, false, false, false) }
     val armed = remember { mutableStateListOf(false, false, false, false, false, false) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("TRACKS", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp, modifier = Modifier.width(118.dp))
-            listOf("1", "2", "3", "4", "5", "6", "7", "8").forEach { Text(it, color = Muted, fontSize = 8.sp, modifier = Modifier.weight(1f)) }
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("TRACK / MIX", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp, modifier = Modifier.width(118.dp))
+            listOf("01", "05", "09", "13", "17", "21", "25", "29").forEachIndexed { i, bar ->
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (i == 0) Box(Modifier.size(5.dp).clip(CircleShape).background(Green))
+                    Text(bar, color = if (i == 0) Green else Muted, fontSize = 7.sp)
+                }
+            }
         }
+        Box(Modifier.fillMaxWidth().height(2.dp).padding(bottom = 3.dp).background(Line))
         names.forEachIndexed { index, name ->
             Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == index) Panel2 else Color(0xFF0C130F)).clickable { onSelect(index) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(104.dp)) {
-                    Text(name, color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Column(Modifier.width(118.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(name, color = White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         TrackToggle("M", muted[index], { muted[index] = !muted[index] })
                         TrackToggle("S", solo[index], { solo[index] = !solo[index] })
                         TrackToggle("R", armed[index], { armed[index] = !armed[index] }, armed[index])
+                        Spacer(Modifier.width(2.dp))
+                        Text("VOL", color = Muted, fontSize = 6.sp)
+                    }
+                    Box(Modifier.fillMaxWidth(0.82f).height(3.dp).clip(CircleShape).background(Color(0xFF26382D))) {
+                        Box(Modifier.fillMaxWidth(if (muted[index]) .18f else .72f).fillMaxHeight().clip(CircleShape).background(if (muted[index]) Muted else colors[index]))
                     }
                 }
                 Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(8) { beat ->
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if ((index + beat) % 4 == 0) colors[index].copy(alpha = .30f) else Color(0xFF17231C)), contentAlignment = Alignment.Center) {
-                            if ((index + beat) % 4 == 0) Text(if (index == 0) "PATTERN" else "AUDIO", color = colors[index], fontSize = 6.sp, maxLines = 1)
+                        val hasClip = (index + beat) % 4 == 0 || (index == 1 && beat in 1..2) || (index == 3 && beat in 4..6)
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (hasClip) colors[index].copy(alpha = .22f) else Color(0xFF17231C)).border(if (hasClip) 1.dp else 0.dp, if (hasClip) colors[index].copy(alpha = .5f) else Color.Transparent, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                            if (hasClip) {
+                                Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 5.dp), verticalArrangement = Arrangement.Center) {
+                                    Text(if (index == 0) "DRUM" else if (index == 1 || index == 2) "VOCAL" else "CLIP", color = colors[index], fontSize = 6.sp, maxLines = 1)
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        repeat(9) { wave ->
+                                            Box(Modifier.weight(1f).height((4 + ((wave * 7 + index * 3) % 9)).dp).clip(CircleShape).background(colors[index].copy(alpha = .8f)))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("+ TRACK", "DUPLICATE", "QUANTIZE", "SNAP 1/16").forEachIndexed { i, action ->
+                Text(action, modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (i == 0) Green.copy(alpha = .13f) else Panel2).padding(vertical = 7.dp), color = if (i == 0) Green else Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
