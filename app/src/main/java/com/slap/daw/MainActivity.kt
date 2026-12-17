@@ -52,7 +52,7 @@ fun SlapApp() {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide)
-            Transport(playing, recording, { playing = !playing }, { recording = !recording }, { playing = false; recording = false }, wide)
+            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false }, { playing = false }, wide)
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Navigation(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
@@ -73,13 +73,13 @@ fun SlapApp() {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
                 ProjectInfo()
                 when (page) {
-                    "ARRANGEMENT" -> ArrangementView(selectedTrack) { selectedTrack = it }
-                    "SESSION" -> SessionView()
-                    "PIANO ROLL" -> PianoRollView()
-                    "MIXER" -> MixerView()
-                    "INSTRUMENTS" -> InstrumentsView()
-                    "EFFECTS" -> EffectsView()
-                    else -> BrowserView()
+                    "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
+                    "SESSION" -> SessionView(Modifier.weight(1f))
+                    "PIANO ROLL" -> PianoRollView(Modifier.weight(1f))
+                    "MIXER" -> MixerView(Modifier.weight(1f))
+                    "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
+                    "EFFECTS" -> EffectsView(Modifier.weight(1f))
+                    else -> BrowserView(Modifier.weight(1f))
                 }
             }
             Footer(wide)
@@ -109,11 +109,11 @@ private fun Header(wide: Boolean) {
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, wide: Boolean) {
+private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, wide: Boolean) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
-        TransportButton("Ⅱ", "PAUSE", false, Muted) { }
+        TransportButton("Ⅱ", "PAUSE", false, Muted, onPause)
         TransportButton("■", "STOP", false, Muted, onStop)
         Spacer(Modifier.width(4.dp))
         Box(Modifier.width(1.dp).height(28.dp).background(Line))
@@ -172,6 +172,9 @@ private fun ProjectInfo() {
 private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val names = listOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS")
     val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
+    val muted = remember { mutableStateListOf(false, false, false, false, false, false) }
+    val solo = remember { mutableStateListOf(false, false, false, false, false, false) }
+    val armed = remember { mutableStateListOf(false, false, false, false, false, false) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("TRACKS", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp, modifier = Modifier.width(118.dp))
@@ -181,7 +184,11 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
             Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == index) Panel2 else Color(0xFF0C130F)).clickable { onSelect(index) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(104.dp)) {
                     Text(name, color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("M   S   ARM", color = Muted, fontSize = 7.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        TrackToggle("M", muted[index], { muted[index] = !muted[index] })
+                        TrackToggle("S", solo[index], { solo[index] = !solo[index] })
+                        TrackToggle("R", armed[index], { armed[index] = !armed[index] }, armed[index])
+                    }
                 }
                 Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(8) { beat ->
@@ -193,6 +200,16 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
             }
         }
     }
+}
+
+@Composable
+private fun TrackToggle(label: String, active: Boolean, onClick: () -> Unit, record: Boolean = false) {
+    Text(label, modifier = Modifier.clip(RoundedCornerShape(4.dp))
+        .background(if (active) (if (record) Red else Green).copy(alpha = .2f) else Color(0xFF202C25))
+        .clickable { onClick() }
+        .padding(horizontal = 5.dp, vertical = 2.dp),
+        color = if (active) (if (record) Red else Green) else Muted,
+        fontSize = 7.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
