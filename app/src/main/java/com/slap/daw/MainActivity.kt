@@ -265,7 +265,7 @@ private fun NavigationVertical(pages: List<String>, selected: String, onSelect: 
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("SLAP  /  0.1", color = Muted, fontSize = 7.sp, modifier = Modifier.padding(8.dp))
+        Text("SLAP  /  0.3", color = Muted, fontSize = 7.sp, modifier = Modifier.padding(8.dp))
     }
 }
 
@@ -865,7 +865,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  VISUAL BUILD 0.2.0", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  VISUAL BUILD 0.3.1", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
