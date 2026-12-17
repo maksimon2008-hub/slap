@@ -15,6 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +37,11 @@ private val Muted = Color(0xFF82958A)
 private val White = Color(0xFFEAF2EC)
 private val Red = Color(0xFFE46D68)
 
+private fun <T : Any> snapshotStateListSaver() = listSaver<SnapshotStateList<T>, T>(
+    save = { stateList -> stateList.toList() },
+    restore = { restored -> restored.toMutableStateList() }
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,14 +53,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SlapApp() {
-    var page by remember { mutableStateOf("ARRANGEMENT") }
-    var playing by remember { mutableStateOf(false) }
-    var recording by remember { mutableStateOf(false) }
-    var selectedTrack by remember { mutableIntStateOf(0) }
-    var projectName by remember { mutableStateOf("MIDNIGHT DEMO") }
-    var bpm by remember { mutableIntStateOf(124) }
-    var showSettings by remember { mutableStateOf(false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableStateOf("ARRANGEMENT") }
+    var playing by rememberSaveable { mutableStateOf(false) }
+    var recording by rememberSaveable { mutableStateOf(false) }
+    var selectedTrack by rememberSaveable { mutableIntStateOf(0) }
+    var projectName by rememberSaveable { mutableStateOf("MIDNIGHT DEMO") }
+    var bpm by rememberSaveable { mutableIntStateOf(124) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(playing, recording) {
         while (playing || recording) {
             delay(1000L)
@@ -283,16 +292,16 @@ private fun ProjectInfo(projectName: String) {
 
 @Composable
 private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    val names = remember { mutableStateListOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS") }
+    val names = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS") }
     val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
-    val muted = remember { mutableStateListOf(false, false, false, false, false, false) }
-    val solo = remember { mutableStateListOf(false, false, false, false, false, false) }
-    val armed = remember { mutableStateListOf(false, false, false, false, false, false) }
-    val volumes = remember { mutableStateListOf(.78f, .72f, .68f, .82f, .64f, .58f) }
-    val clipKeys = remember { mutableStateListOf("0:0", "0:4", "1:1", "1:2", "2:0", "3:4", "4:2", "5:0") }
-    var selectedClip by remember { mutableStateOf("0:0") }
-    var snap by remember { mutableStateOf("1/16") }
-    var status by remember { mutableStateOf("READY  /  SELECT A CLIP") }
+    val muted = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
+    val solo = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
+    val armed = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
+    val volumes = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(.78f, .72f, .68f, .82f, .64f, .58f) }
+    val clipKeys = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("0:0", "0:4", "1:1", "1:2", "2:0", "3:4", "4:2", "5:0") }
+    var selectedClip by rememberSaveable { mutableStateOf("0:0") }
+    var snap by rememberSaveable { mutableStateOf("1/16") }
+    var status by rememberSaveable { mutableStateOf("READY  /  SELECT A CLIP") }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
@@ -451,9 +460,9 @@ private fun Section(title: String, subtitle: String = "") {
 private fun SessionView(modifier: Modifier = Modifier) {
     val tracks = listOf("DRUMS", "BASS", "CHORDS", "VOCALS")
     val trackColors = listOf(Green, Color(0xFFD49A68), Color(0xFF76B7D7), Color(0xFFB58B9B))
-    val clips = remember { mutableStateListOf("0:0", "0:2", "1:1", "2:0", "2:3", "3:2") }
+    val clips = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("0:0", "0:2", "1:1", "2:0", "2:3", "3:2") }
     var selectedClip by remember { mutableStateOf("0:0") }
-    var launchedScene by remember { mutableIntStateOf(0) }
+    var launchedScene by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
@@ -553,9 +562,9 @@ private fun SessionView(modifier: Modifier = Modifier) {
 private fun PianoRollView(modifier: Modifier = Modifier) {
     val pitchNames = listOf("C6", "B5", "A#5", "A5", "G#5", "G5", "F#5", "F5", "E5", "D#5", "D5", "C#5")
     val blackKeys = setOf(1, 2, 4, 6, 7, 9, 10)
-    val notes = remember { mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12") }
-    var selectedNote by remember { mutableStateOf("2:1") }
-    var velocity by remember { mutableIntStateOf(92) }
+    val notes = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12") }
+    var selectedNote by rememberSaveable { mutableStateOf("2:1") }
+    var velocity by rememberSaveable { mutableIntStateOf(92) }
 
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
@@ -640,9 +649,9 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
 @Composable
 private fun MixerView(modifier: Modifier = Modifier) {
     val channels = listOf("DRUMS", "VOCAL", "DOUBLE", "BASS", "KEYS", "MASTER")
-    val levels = remember { mutableStateListOf(0.78f, 0.68f, 0.55f, 0.72f, 0.62f, 0.84f) }
-    val muted = remember { mutableStateListOf(false, false, false, false, false, false) }
-    val solo = remember { mutableStateListOf(false, false, false, false, false, false) }
+    val levels = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.78f, 0.68f, 0.55f, 0.72f, 0.62f, 0.84f) }
+    val muted = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
+    val solo = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(10.dp)) {
@@ -704,8 +713,8 @@ private fun MixerView(modifier: Modifier = Modifier) {
 @Composable
 private fun InstrumentsView(modifier: Modifier = Modifier) {
     val instruments = listOf("SUBTRACTIVE SYNTH", "SAMPLER", "DRUM MACHINE", "ELECTRIC PIANO")
-    var selected by remember { mutableIntStateOf(0) }
-    val params = remember { mutableStateListOf(0.62f, 0.38f, 0.74f) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val params = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.62f, 0.38f, 0.74f) }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -751,8 +760,8 @@ private fun InstrumentsView(modifier: Modifier = Modifier) {
 @Composable
 private fun EffectsView(modifier: Modifier = Modifier) {
     val names = listOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION")
-    val enabled = remember { mutableStateListOf(true, false, false, false) }
-    val mix = remember { mutableStateListOf(0.65f, 0.42f, 0.28f, 0.58f) }
+    val enabled = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(true, false, false, false) }
+    val mix = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.65f, 0.42f, 0.28f, 0.58f) }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -791,7 +800,7 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 @Composable
 private fun BrowserView(modifier: Modifier = Modifier) {
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
     val assets = when (selected) {
         0 -> listOf("808_KICK_DEEP.wav", "SNARE_DUST_04.wav", "CLAP_TIGHT_02.wav", "HAT_OPEN_07.wav")
         1 -> listOf("VOCAL_AH_01.wav", "BREATH_FX_03.wav", "CHOP_HIGH_02.wav", "ADLIB_TEXTURE.wav")
@@ -799,7 +808,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
         3 -> listOf("ROOM_TONE.wav", "TAPE_HISS.wav", "NIGHT_WIND.wav", "REVERSE_WASH.wav")
         else -> listOf("NO USER FILES", "IMPORT AUDIO TO START")
     }
-    var selectedAsset by remember { mutableStateOf("808_KICK_DEEP.wav") }
+    var selectedAsset by rememberSaveable { mutableStateOf("808_KICK_DEEP.wav") }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
