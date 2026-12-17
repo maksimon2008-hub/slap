@@ -624,9 +624,17 @@ private fun SessionView(modifier: Modifier = Modifier) {
 private fun PianoRollView(modifier: Modifier = Modifier) {
     val pitchNames = listOf("C6", "B5", "A#5", "A5", "G#5", "G5", "F#5", "F5", "E5", "D#5", "D5", "C#5")
     val blackKeys = setOf(1, 2, 4, 6, 7, 9, 10)
-    val notes = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12") }
+    val notes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
+        mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12")
+    }
+    val velocities = rememberSaveable(saver = snapshotStateListSaver<Int>()) {
+        mutableStateListOf(92, 82, 105, 72, 96, 88, 76, 110, 64, 92, 80, 104, 70, 90, 78, 100)
+    }
     var selectedNote by rememberSaveable { mutableStateOf("2:1") }
-    var velocity by rememberSaveable { mutableIntStateOf(92) }
+    var selectedVelocityStep by rememberSaveable { mutableIntStateOf(0) }
+    var drawMode by rememberSaveable { mutableStateOf(true) }
+    var snap by rememberSaveable { mutableStateOf("1/16") }
+    val velocity = velocities[selectedVelocityStep.coerceIn(0, velocities.lastIndex)]
 
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
@@ -639,16 +647,25 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
                 Text("MIDI EDITOR  /  C MINOR", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
             }
             Spacer(Modifier.weight(1f))
-            Text("DRAW", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .13f)).padding(horizontal = 9.dp, vertical = 6.dp))
-            Text("SNAP 1/16", color = Muted, fontSize = 8.sp, modifier = Modifier.padding(start = 8.dp))
+            Text(if (drawMode) "DRAW" else "SELECT",
+                modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                    .background(Green.copy(alpha = .13f)).clickable { drawMode = !drawMode }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("SNAP " + snap, color = Muted, fontSize = 8.sp,
+                modifier = Modifier.padding(start = 8.dp).clickable { snap = when (snap) {
+                    "1/16" -> "1/8"
+                    "1/8" -> "1/32"
+                    else -> "1/16"
+                } })
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("PITCH", color = Muted, fontSize = 7.sp, modifier = Modifier.width(34.dp))
             repeat(16) { step ->
                 Text((step + 1).toString().padStart(2, '0'), modifier = Modifier.weight(1f),
-                    color = if (step % 4 == 0) Green else Muted, fontSize = 6.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    color = if (step % 4 == 0) Green else Muted, fontSize = 6.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
 
@@ -659,7 +676,8 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
                         .background(if (blackKeys.contains(row)) Color(0xFF202B24) else Color(0xFFCBD4CC)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(pitch, color = if (blackKeys.contains(row)) White else Color(0xFF18221B), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                        Text(pitch, color = if (blackKeys.contains(row)) White else Color(0xFF18221B),
+                            fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     repeat(16) { col ->
                         val key = row.toString() + ":" + col.toString()
@@ -671,7 +689,10 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
                                 .border(if (selected) 1.5.dp else .4.dp, if (selected) White else Line.copy(alpha = .55f), RoundedCornerShape(2.dp))
                                 .clickable {
                                     selectedNote = key
-                                    if (isNote) notes.remove(key) else notes.add(key)
+                                    selectedVelocityStep = col
+                                    if (drawMode) {
+                                        if (isNote) notes.remove(key) else notes.add(key)
+                                    }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -690,20 +711,26 @@ private fun PianoRollView(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.width(3.dp))
             repeat(16) { step ->
-                val active = step % 2 == 0
-                Box(Modifier.weight(1f).fillMaxHeight().clickable { velocity = 50 + (step * 3) }
-                    .padding(horizontal = 2.dp, vertical = 3.dp), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().fillMaxHeight(if (active) (0.35f + (step % 5) * .12f) else .12f)
+                val level = velocities[step]
+                val stepHasNote = notes.any { it.substringAfter(":").toIntOrNull() == step }
+                Box(Modifier.weight(1f).fillMaxHeight()
+                    .clickable {
+                        selectedVelocityStep = step
+                        velocities[step] = if (level >= 120) 40 else (level + 12).coerceAtMost(127)
+                    }.padding(horizontal = 2.dp, vertical = 3.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(if (stepHasNote) (level / 127f).coerceIn(.12f, 1f) else .12f)
                         .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                        .background(if (active) Green.copy(alpha = .72f) else Panel2))
+                        .background(if (step == selectedVelocityStep) Green else if (stepHasNote) Green.copy(alpha = .62f) else Panel2))
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("NOTES  " + notes.size, color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("SELECTED  " + selectedNote.replace(":", " / "), color = Muted, fontSize = 7.sp)
-            Text("CLEAR", modifier = Modifier.padding(start = 10.dp).clickable { notes.clear() }, color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text("STEP  " + (selectedVelocityStep + 1).toString().padStart(2, '0'),
+                color = Muted, fontSize = 7.sp)
+            Text("CLEAR", modifier = Modifier.padding(start = 10.dp).clickable { notes.clear() },
+                color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
