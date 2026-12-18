@@ -188,6 +188,13 @@ fun SlapApp() {
         }
     }
 
+    val microphonePermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startPlayback(alsoRecord = true)
+        else status = "MICROPHONE PERMISSION DENIED"
+    }
+
     LaunchedEffect(tracks.toList(), bpm, musicalKey, keyConfidence) {
         VoiceProjectStore.save(context, tracks.toList(), bpm, musicalKey, keyConfidence)
     }
@@ -238,7 +245,13 @@ fun SlapApp() {
                 elapsedMs = elapsedMs,
                 enabled = !busy,
                 onRecord = {
-                    if (recording) stopSession() else startPlayback(alsoRecord = true)
+                    if (recording) {
+                        stopSession()
+                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        startPlayback(alsoRecord = true)
+                    } else {
+                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 },
                 onPlay = {
                     if (playing || recording) stopSession() else startPlayback(alsoRecord = false)
@@ -704,5 +717,5 @@ private fun formatTime(milliseconds: Long): String {
     val minutes = (totalSeconds / 60L).toString().padStart(2, '0')
     val seconds = (totalSeconds % 60L).toString().padStart(2, '0')
     val millis = ((milliseconds % 1000L) / 100L).coerceIn(0L, 9L)
-    return "$" + "minutes:$" + "seconds.$" + "millis"
+    return minutes + ":" + seconds + "." + millis
 }
