@@ -30,6 +30,11 @@ object AudioRecorder {
     @Volatile private var activeRecord: AudioRecord? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var mostRecentFile: File? = null
+    private val meterLock = Any()
+    private val livePeakValues = ArrayList<Float>()
+    @Volatile private var currentInputPeak = 0f
+    fun liveWaveform(): List<Float> = synchronized(meterLock) { livePeakValues.toList() }
+    fun inputPeak(): Float = currentInputPeak
 
     fun start(context: Context, preferredInputId: Int? = null): Boolean {
         synchronized(lock) {
@@ -90,6 +95,8 @@ object AudioRecorder {
                 return false
             }
 
+            synchronized(meterLock) { livePeakValues.clear() }
+            currentInputPeak = 0f
             recording = true
             isFinalizing = true
             activeRecord = audioRecord
@@ -110,6 +117,13 @@ object AudioRecorder {
                                     bytes[index * 2 + 1] = ((value shr 8) and 0xFF).toByte()
                                 }
                                 output.write(bytes, 0, count * 2)
+                                var peak = 0
+                                for (index in 0 until count) peak = max(peak, kotlin.math.abs(samples[index].toInt()))
+                                currentInputPeak = (peak / 32768f).coerceIn(0f, 1f)
+                                synchronized(meterLock) {
+                                    livePeakValues.add((peak / 32768f).coerceIn(0f, 1f))
+                                    if (livePeakValues.size > 3600) livePeakValues.removeAt(0)
+                                }
                                 capturedBytes += count * 2L
                             } else if (count == AudioRecord.ERROR_DEAD_OBJECT ||
                                 count == AudioRecord.ERROR_INVALID_OPERATION
@@ -147,6 +161,7 @@ object AudioRecorder {
                     }
                     if (saved != null) mostRecentFile = saved
                     isFinalizing = false
+                    currentInputPeak = 0f
                     worker = null
                 }
             }, "SLAP-MicrophoneRecorder").apply {
