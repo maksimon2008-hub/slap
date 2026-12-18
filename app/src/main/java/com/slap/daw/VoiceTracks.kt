@@ -122,7 +122,7 @@ object VoiceProjectStore {
 data class MixerChannel(
     val index: Int,
     val name: String = "INSERT ${index + 1}",
-    val volume: Float = 0.85f,
+    val volume: Float = 1f,
     val pan: Float = 0f,
     val muted: Boolean = false,
     val solo: Boolean = false
@@ -130,7 +130,7 @@ data class MixerChannel(
 
 data class MixerSettings(
     val channels: List<MixerChannel> = (0 until 10).map { MixerChannel(it) },
-    val masterVolume: Float = 0.85f,
+    val masterVolume: Float = 1f,
     val masterMuted: Boolean = false
 ) {
     companion object {
@@ -148,7 +148,7 @@ object MixerStore {
             MixerChannel(
                 index = index,
                 name = p.getString("mixer_name_$index", "INSERT ${index + 1}") ?: "INSERT ${index + 1}",
-                volume = p.getFloat("mixer_volume_$index", .85f).coerceIn(0f, 1.5f),
+                volume = p.getFloat("mixer_volume_$index", 1f).coerceIn(0f, 1.5f),
                 pan = p.getFloat("mixer_pan_$index", 0f).coerceIn(-1f, 1f),
                 muted = p.getBoolean("mixer_mute_$index", false),
                 solo = p.getBoolean("mixer_solo_$index", false)
@@ -156,7 +156,7 @@ object MixerStore {
         }
         return MixerSettings(
             channels = channels,
-            masterVolume = p.getFloat("mixer_master_volume", .85f).coerceIn(0f, 1.5f),
+            masterVolume = p.getFloat("mixer_master_volume", 1f).coerceIn(0f, 1.5f),
             masterMuted = p.getBoolean("mixer_master_mute", false)
         )
     }
