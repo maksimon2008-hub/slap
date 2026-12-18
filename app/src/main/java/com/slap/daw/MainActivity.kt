@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private val Bg = Color(0xFF080D0B)
@@ -339,13 +340,18 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
         val minutes = ((elapsedSeconds % 3600) / 60).toString().padStart(2, '0')
         val seconds = (elapsedSeconds % 60).toString().padStart(2, '0')
         val totalBeats = (elapsedSeconds * bpm / 60f).toInt()
-        val beatsPerBar = meter.substringBefore("/").toIntOrNull() ?: 4
+        val meterParts = meter.split("/")
+        val numerator = meterParts.getOrNull(0)?.toIntOrNull()?.coerceAtLeast(1) ?: 4
+        val denominator = meterParts.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 4
+        val beatsPerBar = (numerator * 4f / denominator).roundToInt().coerceAtLeast(1)
         val bar = totalBeats / beatsPerBar + 1
         val beat = totalBeats % beatsPerBar + 1
         Column {
             Text(hours + ":" + minutes + ":" + seconds, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text("BAR " + bar.toString().padStart(2, '0') + " : BEAT " + beat.toString().padStart(2, '0'),
                 color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+            Text(if (playing || recording) "48 KHZ STEREO  /  CLICK ON" else "48 KHZ STEREO  /  READY",
+                color = if (playing || recording) Green else Muted, fontSize = 6.sp, letterSpacing = .5.sp)
         }
         Spacer(Modifier.weight(1f))
         Metric("BPM", bpm.toString())
@@ -712,7 +718,7 @@ private fun PianoRollView(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("PIANO ROLL", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("MIDI EDITOR  /  " + keySignature, color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("MIDI EDITOR  /  " + keySignature + "  /  1 BAR LOOP", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
             }
             Spacer(Modifier.weight(1f))
             Text(if (drawMode) "DRAW" else "SELECT",
@@ -1098,7 +1104,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  VISUAL BUILD 0.3.6", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  AUDIO FOUNDATION 0.4.3", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
