@@ -1087,7 +1087,6 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 @Composable
 private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val takeRefreshKey = recordingStatus
     val recordings = AudioRecorder.listRecordings(context)
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -1108,7 +1107,9 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("BROWSER", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("LIBRARY / LOCAL", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text(if (selected == 4) recordingStatus else "LIBRARY / LOCAL",
+                    color = if (selected == 4) Green else Muted, fontSize = 7.sp, letterSpacing = .8.sp,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Spacer(Modifier.weight(1f))
             OutlinedTextField(
