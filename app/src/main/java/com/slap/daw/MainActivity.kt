@@ -44,6 +44,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -425,7 +426,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     key(themeId) {
     Box(
         Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(0xFF142219), Bg, Color(0xFF070C09)))
+            Brush.linearGradient(listOf(Panel2, Bg, Bg))
         )
     ) {
         Column(
@@ -681,7 +682,7 @@ private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: 
     var pendingDelete by remember { mutableStateOf<SlapProject?>(null) }
     fun reload() { projects.clear(); projects.addAll(ProjectLibrary.list(context)) }
     key(themeId) {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF142219), Bg, Color(0xFF070C09))))) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Panel2, Bg, Bg)))) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -751,7 +752,7 @@ private fun TopToolbar(
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF1B3021), Panel, Color(0xFF0D1711))))
+            .background(Brush.horizontalGradient(listOf(Panel2, Panel, Bg)))
             .border(1.dp, Line, RoundedCornerShape(16.dp))
             .padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -759,7 +760,7 @@ private fun TopToolbar(
     ) {
         Box(
             Modifier.size(39.dp).clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFF10281B)).border(1.dp, Color(0xFF214631), RoundedCornerShape(11.dp)),
+                .background(Panel2).border(1.dp, Line, RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text("S", color = IconLime, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -783,7 +784,7 @@ private fun ToolbarButton(label: String, onClick: () -> Unit, active: Boolean = 
     Text(
         label,
         Modifier.clip(RoundedCornerShape(8.dp))
-            .background(if (active) Color(0xFF253A2B) else Panel2)
+            .background(Panel2)
             .border(1.dp, if (active) Lime.copy(alpha = .45f) else Line, RoundedCornerShape(8.dp))
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -1044,7 +1045,7 @@ private fun VoiceLane(
     val allMuted = clips.all { it.muted }
     Row(
         Modifier.fillMaxWidth().height(83.dp).clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF0B130E)).border(1.dp, Line, RoundedCornerShape(9.dp)),
+            .background(Bg.copy(alpha = .55f)).border(1.dp, Line, RoundedCornerShape(9.dp)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -1449,12 +1450,15 @@ private fun MixerChannelStrip(channel: MixerChannel, onChange: (MixerChannel) ->
             Box(Modifier.fillMaxWidth((channel.volume / 1.5f).coerceIn(0f, 1f)).fillMaxHeight().background(Lime))
         }
         Text("${(channel.volume * 100).roundToInt()}%", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Slider(
-            value = channel.volume.coerceIn(0f, 1.5f),
-            onValueChange = { onChange(channel.copy(volume = it)) },
-            valueRange = 0f..1.5f,
-            colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
-        )
+        Box(Modifier.fillMaxWidth().height(126.dp), contentAlignment = Alignment.Center) {
+            Slider(
+                value = channel.volume.coerceIn(0f, 1.5f),
+                onValueChange = { onChange(channel.copy(volume = it)) },
+                valueRange = 0f..1.5f,
+                modifier = Modifier.width(124.dp).height(30.dp).rotate(270f),
+                colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+            )
+        }
         Text("PAN", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
         Slider(
             value = channel.pan,
@@ -1492,7 +1496,9 @@ private fun MasterChannelStrip(volume: Float, muted: Boolean, onVolume: (Float) 
             Box(Modifier.fillMaxWidth((volume / 1.5f).coerceIn(0f, 1f)).fillMaxHeight().background(Lime))
         }
         Text("${(volume * 100).roundToInt()}%", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Slider(value = volume.coerceIn(0f, 1.5f), onValueChange = onVolume, valueRange = 0f..1.5f, colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line))
+        Box(Modifier.fillMaxWidth().height(138.dp), contentAlignment = Alignment.Center) {
+            Slider(value = volume.coerceIn(0f, 1.5f), onValueChange = onVolume, valueRange = 0f..1.5f, modifier = Modifier.width(130.dp).height(30.dp).rotate(270f), colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line))
+        }
         Text("OUTPUT", color = Muted, fontSize = 8.sp)
         Text(if (muted) "MUTED" else "STEREO", color = if (muted) RecordRed else Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Text("M", Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(if (muted) RecordRed else Panel2).clickable { onMute() }.padding(8.dp), color = if (muted) Color.White else Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Black)
