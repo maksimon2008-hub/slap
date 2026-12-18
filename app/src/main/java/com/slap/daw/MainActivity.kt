@@ -1038,7 +1038,25 @@ private fun ArrangementTimeline(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(142.dp)) { Text("КАНАЛ", color = Muted, fontSize = 7.sp) }
-            Box(Modifier.weight(1f).horizontalScroll(scroll).width(widthDp).height(24.dp)) {
+            Box(
+                Modifier.weight(1f).horizontalScroll(scroll).width(widthDp).height(24.dp)
+                    .pointerInput(zoom) {
+                        detectTransformGestures { centroid, _, zoomChange, _ ->
+                            if (zoomChange != 1f) {
+                                val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 16f)
+                                if (kotlin.math.abs(nextZoom - zoom) > .0005f) {
+                                    val ratio = nextZoom / zoom
+                                    val target = ((scroll.value + centroid.x) * ratio - centroid.x).roundToInt()
+                                    onZoomChange(nextZoom)
+                                    zoomScope.launch {
+                                        delay(16L)
+                                        scroll.scrollTo(target.coerceAtLeast(0))
+                                    }
+                                }
+                            }
+                        }
+                    }
+            ) {
                 Canvas(Modifier.fillMaxSize().pointerInput(widthDp, tempo) {
                     detectTapGestures { offset ->
                         val px = offset.x + scroll.value
@@ -1343,6 +1361,12 @@ private fun VoiceLane(
                         splitMode = splitMode,
                         onSplitAt = onSplit
                     )
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    val cursorX = cursorMs / 1000f * pxPerSecond * density.density
+                    drawLine(Color.Black.copy(alpha = .96f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
+                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
                 }
             }
         }
