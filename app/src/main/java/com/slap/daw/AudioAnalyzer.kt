@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import java.io.File
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -41,7 +42,8 @@ object AudioAnalyzer {
         val bpm = estimateBpm(decoded.samples, decoded.sampleRate)
         val (key, confidence) = estimateKey(decoded.samples, decoded.sampleRate)
         val waveform = buildWaveform(decoded.samples, WAVEFORM_BARS)
-        val duration = (decoded.samples.size.toDouble() / decoded.sampleRate * 1000.0).toLong()
+        val analysedDuration = (decoded.samples.size.toDouble() / decoded.sampleRate * 1000.0).toLong()
+        val duration = mediaDurationMs(file) ?: analysedDuration
 
         return AudioAnalysisResult(
             durationMs = duration,
@@ -56,6 +58,21 @@ object AudioAnalyzer {
 
     private fun decodeForAnalysis(file: File): DecodedAudio? {
         if (!file.isFile) return null
+        if (file.extension.equals("wav", ignoreCase = true)) {
+            val wave = AudioClipWave.decode(file, 0, 0)
+            if (wave != null) {
+                val decimation = 4
+                val outputCount = min(ANALYSIS_SECONDS * 12_000, wave.frameCount / decimation)
+                val samples = FloatArray(outputCount)
+                for (index in 0 until outputCount) {
+                    val frame = index * decimation
+                    val left = wave.pcmStereo[frame * 2].toFloat() / Short.MAX_VALUE
+                    val right = wave.pcmStereo[frame * 2 + 1].toFloat() / Short.MAX_VALUE
+                    samples[index] = (left + right) * 0.5f
+                }
+                return DecodedAudio(samples, 12_000)
+            }
+        }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         return try {
@@ -175,6 +192,20 @@ object AudioAnalyzer {
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
             try { extractor.release() } catch (_: Exception) {}
+        }
+    }
+
+    private fun mediaDurationMs(file: File): Long? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
         }
     }
 
