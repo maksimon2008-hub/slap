@@ -80,7 +80,7 @@ fun SlapApp() {
     var playing by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    var status by remember { mutableStateOf("IMPORT A BEAT TO START") }
+    var status by remember { mutableStateOf("ИМПОРТИРУЙ БИТ ДЛЯ НАЧАЛА") }
     var busy by remember { mutableStateOf(false) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
 
@@ -90,14 +90,14 @@ fun SlapApp() {
         if (uri != null) {
             scope.launch {
                 busy = true
-                status = "IMPORTING AUDIO..."
+                status = "ИМПОРТ АУДИО..."
                 val imported = withContext(Dispatchers.IO) {
                     AudioLibrary.importAudio(context, uri)
                 }
                 if (imported == null) {
-                    status = "IMPORT FAILED  /  UNSUPPORTED FILE"
+                    status = "ОШИБКА ИМПОРТА  /  ФОРМАТ НЕ ПОДДЕРЖИВАЕТСЯ"
                 } else {
-                    status = "ANALYSING BEAT..."
+                    status = "АНАЛИЗ БИТА..."
                     val analysis = withContext(Dispatchers.Default) {
                         AudioAnalyzer.analyze(imported)
                     }
@@ -112,11 +112,11 @@ fun SlapApp() {
                         bpm = analysis.bpm
                         musicalKey = analysis.musicalKey
                         keyConfidence = analysis.confidence
-                        status = "BEAT READY  /  ANALYSIS COMPLETE"
+                        status = "БИТ ГОТОВ  /  АНАЛИЗ ЗАВЕРШЁН"
                     } else if (role == "BEAT") {
-                        status = "BEAT IMPORTED  /  ANALYSIS NOT AVAILABLE"
+                        status = "БИТ ИМПОРТИРОВАН  /  АНАЛИЗ НЕДОСТУПЕН"
                     } else {
-                        status = "AUDIO TRACK IMPORTED"
+                        status = "АУДИОДОРОЖКА ИМПОРТИРОВАНА"
                     }
                     VoiceProjectStore.save(context, tracks, bpm, musicalKey, keyConfidence)
                 }
@@ -132,13 +132,13 @@ fun SlapApp() {
         VoiceSessionPlayer.stop()
         if (wasRecording) {
             busy = true
-            status = "SAVING VOCAL TAKE..."
+            status = "СОХРАНЯЮ ВОКАЛЬНЫЙ ДУБЛЬ..."
             AudioRecorder.stop()
             scope.launch {
                 while (AudioRecorder.isFinalizing) delay(60L)
                 val latest = AudioRecorder.latestRecording(context)
                 if (latest != null && latest.absolutePath != takeBeforeRecording) {
-                    status = "ANALYSING VOCAL TAKE..."
+                    status = "АНАЛИЗ ВОКАЛЬНОГО ДУБЛЯ..."
                     val analysis = withContext(Dispatchers.Default) {
                         AudioAnalyzer.analyze(latest)
                     }
@@ -150,15 +150,15 @@ fun SlapApp() {
                             "VOCAL " + (tracks.count { it.role == "VOCAL" } + 1).toString().padStart(2, '0')
                         ).copy(durationMs = duration, waveform = analysis?.waveform ?: "")
                     )
-                    status = "VOCAL TAKE SAVED"
+                    status = "ВОКАЛЬНЫЙ ДУБЛЬ СОХРАНЁН"
                     VoiceProjectStore.save(context, tracks, bpm, musicalKey, keyConfidence)
                 } else {
-                    status = "NO NEW TAKE SAVED"
+                    status = "НОВЫЙ ДУБЛЬ НЕ СОХРАНЁН"
                 }
                 busy = false
             }
         } else {
-            status = "STOPPED"
+            status = "ОСТАНОВЛЕНО"
         }
     }
 
@@ -166,22 +166,22 @@ fun SlapApp() {
         if (busy || recording) return
         if (alsoRecord) {
             takeBeforeRecording = AudioRecorder.latestRecording(context)?.absolutePath
-            status = "STARTING SESSION..."
+            status = "ЗАПУСК СЕССИИ..."
         } else {
-            status = "LOADING TRACKS..."
+            status = "ЗАГРУЗКА ДОРОЖЕК..."
         }
         VoiceSessionPlayer.play(tracks.toList()) { ready ->
             if (!ready) {
                 playing = false
                 recording = false
-                status = "A TRACK COULD NOT BE OPENED"
+                status = "НЕ УДАЛОСЬ ОТКРЫТЬ ДОРОЖКУ"
             } else {
                 playing = true
                 elapsedMs = 0L
                 if (alsoRecord) {
                     val started = AudioRecorder.start(context)
                     recording = started
-                    status = if (started) "RECORDING VOCAL  /  48 KHZ" else "MICROPHONE START FAILED"
+                    status = if (started) "ЗАПИСЬ ВОКАЛА  /  48 КГц" else "НЕ УДАЛОСЬ ЗАПУСТИТЬ МИКРОФОН"
                     if (!started) {
                         playing = false
                         VoiceSessionPlayer.stop()
@@ -197,7 +197,7 @@ fun SlapApp() {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startPlayback(alsoRecord = true)
-        else status = "MICROPHONE PERMISSION DENIED"
+        else status = "НЕТ РАЗРЕШЕНИЯ НА МИКРОФОН"
     }
 
     LaunchedEffect(tracks.toList(), bpm, musicalKey, keyConfidence) {
@@ -216,7 +216,7 @@ fun SlapApp() {
             if (playing && !recording && (mediaFinished || durationReached)) {
                 VoiceSessionPlayer.stop()
                 playing = false
-                status = "PLAYBACK FINISHED"
+                status = "ВОСПРОИЗВЕДЕНИЕ ЗАВЕРШЕНО"
             }
         }
     }
@@ -299,19 +299,19 @@ fun SlapApp() {
                 },
                 onDelete = { target ->
                     tracks.removeAll { it.id == target.id }
-                    status = "TRACK REMOVED"
+                    status = "ДОРОЖКА REMOVED"
                 },
                 onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "SLAP  /  VOICE RECORDING STUDIO  0.7.0",
+                    "SLAP  /  СТУДИЯ ЗАПИСИ ВОКАЛА  0.7.0",
                     color = Muted,
                     fontSize = 7.sp,
                     letterSpacing = 1.sp
                 )
                 Spacer(Modifier.weight(1f))
-                Text("BUILT FOR TAKES, NOT BEATMAKING", color = Lime, fontSize = 7.sp)
+                Text("ЗАПИСЬ ТРЕКОВ ПОВЕРХ ГОТОВОГО БИТА", color = Lime, fontSize = 7.sp)
             }
         }
     }
@@ -336,12 +336,12 @@ private fun VoiceHeader(status: String, busy: Boolean, trackCount: Int) {
         Spacer(Modifier.width(11.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("SLAP", color = White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("VOICE RECORDING STUDIO", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
+            Text("СТУДИЯ ЗАПИСИ ВОКАЛА", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                if (busy) "PROCESSING" else trackCount.toString() + " AUDIO TRACKS",
+                if (busy) "PROCESSING" else trackCount.toString() + " АУДИОДОРОЖЕК",
                 color = Lime,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold
@@ -414,7 +414,7 @@ private fun VoiceTransport(
                     )
                 }
             }
-            Text("MONITOR", color = Muted, fontSize = 6.sp, letterSpacing = 1.sp)
+            Text("СЕССИЯ", color = Muted, fontSize = 6.sp, letterSpacing = 1.sp)
         }
     }
 }
@@ -464,7 +464,7 @@ private fun BeatAnalysisCard(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("BACKING TRACK ANALYSIS", color = Muted, fontSize = 7.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+            Text("АНАЛИЗ БИТА", color = Muted, fontSize = 7.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text("BPM", color = Muted, fontSize = 7.sp)
@@ -486,7 +486,7 @@ private fun BeatAnalysisCard(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
-                if (hasBeat) "BEAT LOADED" else "NO BEAT LOADED",
+                if (hasBeat) "БИТ ЗАГРУЖЕН" else "NO БИТ ЗАГРУЖЕН",
                 color = if (hasBeat) Lime else Muted,
                 fontSize = 7.sp,
                 fontWeight = FontWeight.Bold
@@ -499,7 +499,7 @@ private fun BeatAnalysisCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(Icons.Default.UploadFile, null, tint = Bg, modifier = Modifier.size(15.dp))
-                Text(if (hasBeat) "IMPORT AUDIO" else "IMPORT BEAT", color = Bg, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                Text(if (hasBeat) "ИМПОРТ АУДИО" else "ИМПОРТ БИТА", color = Bg, fontSize = 8.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -530,11 +530,11 @@ private fun ArrangementTimeline(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("ARRANGEMENT", color = White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text("CONTINUOUS AUDIO LANES", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("ДОРОЖКИ", color = White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("НЕПРЕРЫВНЫЕ АУДИОДОРОЖКИ", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
             }
             Spacer(Modifier.weight(1f))
-            Text(tracks.size.toString() + " TRACKS", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text(tracks.size.toString() + " ДОРОЖКАS", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
             Text(
                 "+ IMPORT",
@@ -548,7 +548,7 @@ private fun ArrangementTimeline(
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(126.dp)) {
-                Text("TRACK", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
+                Text("ДОРОЖКА", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
             }
             Row(
                 Modifier.weight(1f).horizontalScroll(scroll).width(width).height(22.dp),
@@ -574,7 +574,7 @@ private fun ArrangementTimeline(
                     Text("YOUR SESSION IS EMPTY", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text("Import a beat, then press REC to record a vocal take.", color = Muted, fontSize = 8.sp)
                     Text(
-                        "＋ IMPORT BEAT",
+                        "＋ ИМПОРТ БИТА",
                         Modifier.clip(RoundedCornerShape(8.dp)).background(Lime)
                             .clickable { onImport() }.padding(horizontal = 13.dp, vertical = 9.dp),
                         color = Bg,
@@ -661,7 +661,7 @@ private fun VoiceTrackLane(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("VOL", color = Muted, fontSize = 6.sp)
+                Text("ГРОМ.", color = Muted, fontSize = 6.sp)
                 Slider(
                     value = track.volume,
                     onValueChange = onVolumeChange,
