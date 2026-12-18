@@ -67,6 +67,8 @@ object AudioEngine {
     @Volatile private var synthResonance = 0.38
     @Volatile private var synthOutput = 0.74
     private var sequenceNotes: List<MidiSequenceNote> = emptyList()
+    private var arrangementAudioClips: List<LoadedAudioClip> = emptyList()
+    @Volatile private var arrangementRevision = 0
     private var effectSettings: List<AudioEffectSetting> = listOf(
         AudioEffectSetting("PARAMETRIC EQ", true, 0.65f),
         AudioEffectSetting("STUDIO COMPRESSOR", false, 0.42f),
@@ -132,6 +134,13 @@ object AudioEngine {
         }
     }
 
+    fun setAudioClips(clips: List<LoadedAudioClip>) {
+        synchronized(lock) {
+            arrangementAudioClips = clips.filter { it.frameCount > 0 }
+            arrangementRevision += 1
+        }
+    }
+
     fun stopSequencer() {
         synchronized(lock) {
             sequencerActive = false
@@ -165,6 +174,8 @@ object AudioEngine {
             sequencerActive = false
             sequenceNotes = emptyList()
             sequenceRevision += 1
+            arrangementAudioClips = emptyList()
+            arrangementRevision += 1
             voices.clear()
             running = false
             trackToRelease = audioTrack
@@ -247,6 +258,9 @@ object AudioEngine {
         var localSequenceRevision = -1
         var nextSequenceFrame = 0L
         var sequenceStep = 0
+        var localArrangementRevision = -1
+        var timelineStartFrame = 0L
+        var clipsForTimeline: List<LoadedAudioClip> = emptyList()
         val reverbBuffer = DoubleArray(SAMPLE_RATE / 5)
         val delayBuffer = DoubleArray(SAMPLE_RATE * 3 / 10)
         val chorusBuffer = DoubleArray(SAMPLE_RATE / 25)
@@ -270,9 +284,28 @@ object AudioEngine {
                                 localSequenceRevision = sequenceRevision
                                 nextSequenceFrame = absoluteFrame
                                 sequenceStep = 0
+                                timelineStartFrame = absoluteFrame
+                                clipsForTimeline = arrangementAudioClips
+                                localArrangementRevision = arrangementRevision
+                            }
+                            if (localArrangementRevision != arrangementRevision) {
+                                clipsForTimeline = arrangementAudioClips
+                                localArrangementRevision = arrangementRevision
                             }
                             val tempoForSequence = metronomeBpm.coerceAtLeast(40)
                             val framesPerStep = max(1L, (SAMPLE_RATE * 60.0 / tempoForSequence / 4.0).toLong())
+                            val timelineFrame = absoluteFrame - timelineStartFrame
+                            clipsForTimeline.forEach { clip ->
+                                val clipStartFrame = clip.descriptor.startStep.toLong() * framesPerStep
+                                val clipFrame = timelineFrame - clipStartFrame
+                                if (clipFrame >= 0L && clipFrame < clip.frameCount.toLong()) {
+                                    val sampleIndex = clipFrame.toInt() * 2
+                                    val gain = clip.descriptor.gain.toDouble()
+                                    val left = clip.pcmStereo[sampleIndex].toDouble() / Short.MAX_VALUE
+                                    val right = clip.pcmStereo[sampleIndex + 1].toDouble() / Short.MAX_VALUE
+                                    sample += (left + right) * 0.5 * gain
+                                }
+                            }
                             if (absoluteFrame >= nextSequenceFrame) {
                                 sequenceNotes.forEach { note ->
                                     if (note.step == sequenceStep) {
@@ -291,6 +324,8 @@ object AudioEngine {
                             }
                         } else {
                             localSequenceRevision = sequenceRevision
+                            localArrangementRevision = arrangementRevision
+                            clipsForTimeline = arrangementAudioClips
                         }
 
                         val iterator = voices.entries.iterator()
