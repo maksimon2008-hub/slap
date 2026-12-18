@@ -890,9 +890,13 @@ private fun MixerView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun InstrumentsView(modifier: Modifier = Modifier) {
-    val instruments = listOf("SUBTRACTIVE SYNTH", "SAMPLER", "DRUM MACHINE", "ELECTRIC PIANO")
+    val instruments = listOf("SUBTRACTIVE SYNTH", "SINE PLUCK", "PULSE SYNTH", "ELECTRIC PIANO")
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val params = rememberSaveable(saver = snapshotStateListSaver<Float>()) { mutableStateListOf(0.62f, 0.38f, 0.74f) }
+    LaunchedEffect(selected, params.toList()) {
+        AudioEngine.setProgram(selected)
+        params.forEachIndexed { index, value -> AudioEngine.setParameter(index, value) }
+    }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
