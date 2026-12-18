@@ -9,7 +9,7 @@ SLAP is a tablet-first Android recording studio focused on recording vocals over
 - Import a beat or other audio file through Android's system picker
 - Play multiple audio tracks together using Android MediaPlayer, including device-supported MP3, M4A, AAC, OGG, FLAC and WAV formats
 - Press REC to start the imported session and capture the microphone at 48 kHz mono PCM WAV
-- Each completed recording is added as a new VOCAL lane, aligned to the beginning of the session for overdubbing
+- Each completed recording is added as a new VOCAL lane, aligned to the beginning of the session for overdubbing (each REC pass currently restarts from the beginning; punch-in / cursor-based recording is planned)
 - Imported audio and recorded vocal takes are persisted locally in the project
 - Continuous timeline ruler, waveform overview, playhead and per-track mute / volume controls
 - Automatic beat analysis estimates tempo (BPM) and musical key after import
