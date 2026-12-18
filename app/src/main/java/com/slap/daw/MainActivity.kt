@@ -102,7 +102,7 @@ fun SlapApp() {
                         AudioAnalyzer.analyze(imported)
                     }
                     val role = if (tracks.none { it.role == "BEAT" }) "BEAT" else "AUDIO"
-                    val title = if (role == "BEAT") "BEAT  /  " + imported.name else imported.name
+                    val title = if (role == "BEAT") "БИТ  /  " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
                         durationMs = analysis?.durationMs ?: AudioAnalyzer.durationMs(imported) ?: 0L,
                         waveform = analysis?.waveform ?: ""
@@ -377,7 +377,7 @@ private fun VoiceTransport(
             symbol = "●"
         )
         TransportPad(
-            label = if (playing && !recording) "PLAYING" else "PLAY",
+            label = if (playing && !recording) "ИГРАЕТ" else "PLAY",
             tint = Lime,
             active = playing && !recording,
             enabled = enabled,
@@ -385,7 +385,7 @@ private fun VoiceTransport(
             symbol = "▶"
         )
         TransportPad(
-            label = "STOP",
+            label = "СТОП",
             tint = Muted,
             active = false,
             enabled = enabled,
@@ -476,7 +476,7 @@ private fun BeatAnalysisCard(
                 }
                 if (hasBeat && confidence > 0f) {
                     Text(
-                        "KEY " + (confidence * 100).roundToInt().toString() + "%",
+                        "ТОНАЛЬНОСТЬ " + (confidence * 100).roundToInt().toString() + "%",
                         color = Muted,
                         fontSize = 7.sp,
                         modifier = Modifier.padding(bottom = 3.dp)
@@ -637,7 +637,16 @@ private fun VoiceTrackLane(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(color))
                 Spacer(Modifier.width(5.dp))
-                Text(track.role, color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when (track.role) {
+                        "BEAT" -> "БИТ"
+                        "VOCAL" -> "ВОКАЛ"
+                        else -> "АУДИО"
+                    },
+                    color = color,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.weight(1f))
                 Text("×", Modifier.clickable { onDelete() }.padding(horizontal = 3.dp), color = Muted, fontSize = 13.sp)
             }
