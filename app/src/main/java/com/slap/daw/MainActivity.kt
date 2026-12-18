@@ -1287,18 +1287,67 @@ private fun ClipActionsDialog(
     onNormalize: () -> Unit,
     onUndo: () -> Unit
 ) {
+    var channelExpanded by remember(clip.id) { mutableStateOf(false) }
+    val maxFade = (clip.durationMs / 2L).coerceIn(1L, 8000L).toFloat()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel2,
         title = { Text(clip.title, color = Lime, fontWeight = FontWeight.Black) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("NORMALIZE поднимет громкость до пика −1 dBFS, сохраняя исходник для отмены.", color = White, fontSize = 11.sp)
-                Text("Канал микшера: MASTER (пока без INSERT).", color = Muted, fontSize = 10.sp)
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text("FADE IN  ·  ${clip.fadeInMs} ms", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Slider(
+                    value = clip.fadeInMs.coerceIn(0L, maxFade.toLong()).toFloat(),
+                    onValueChange = { onClipChange(clip.copy(fadeInMs = it.roundToInt().toLong())) },
+                    valueRange = 0f..maxFade,
+                    colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+                )
+                Text("FADE OUT  ·  ${clip.fadeOutMs} ms", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Slider(
+                    value = clip.fadeOutMs.coerceIn(0L, maxFade.toLong()).toFloat(),
+                    onValueChange = { onClipChange(clip.copy(fadeOutMs = it.roundToInt().toLong())) },
+                    valueRange = 0f..maxFade,
+                    colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+                )
+                Text("ЦЕНТРАЛЬНАЯ ТОЧКА  ·  ${"%.1f".format(java.util.Locale.US, clip.gainPointDb)} dB", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Slider(
+                    value = clip.gainPointDb.coerceIn(-24f, 6f),
+                    onValueChange = { onClipChange(clip.copy(gainPointDb = it)) },
+                    valueRange = -24f..6f,
+                    colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+                )
+                Text("Точку также можно двигать прямо на клипе: вверх — громче, вниз — тише. Положительное усиление ограничено запасом громкости Android.", color = Muted, fontSize = 9.sp)
+                Text("КАНАЛ МИКШЕРА", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    Text(
+                        "INSERT ${clip.mixerChannel + 1}  ▾",
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel)
+                            .border(1.dp, Line, RoundedCornerShape(8.dp)).clickable { channelExpanded = true }
+                            .padding(11.dp),
+                        color = White, fontSize = 11.sp
+                    )
+                    DropdownMenu(expanded = channelExpanded, onDismissRequest = { channelExpanded = false }) {
+                        (0 until 10).forEach { index ->
+                            DropdownMenuItem(
+                                text = { Text("INSERT ${index + 1}") },
+                                onClick = {
+                                    onClipChange(clip.copy(mixerChannel = index))
+                                    channelExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Divider(color = Line)
+                Text("NORMALIZE поднимет вокал до пика −1 dBFS и сохранит исходник для отмены.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = {
             Row {
+                TextButton(onClick = onDismiss) { Text("ГОТОВО", color = Lime) }
                 TextButton(onClick = onNormalize, enabled = clip.role == "VOCAL") { Text("NORMALIZE", color = Lime) }
                 TextButton(onClick = onUndo, enabled = canUndo) { Text("UNDO", color = if (canUndo) White else Muted) }
             }
@@ -1343,6 +1392,122 @@ private fun InfoDialog(title: String, message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun MixerDialog(
+    mixer: MixerSettings,
+    onMixerChange: (MixerSettings) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            Modifier.fillMaxWidth().widthIn(max = 1120.dp).heightIn(max = 620.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = Panel2,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("SLAP MIXER", color = Lime, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                        Text("10 INSERT CHANNELS  /  MASTER", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+                    }
+                    TextButton(onClick = onDismiss) { Text("ГОТОВО", color = Lime, fontWeight = FontWeight.Bold) }
+                }
+                Row(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    mixer.channels.sortedBy { it.index }.forEach { channel ->
+                        MixerChannelStrip(channel = channel, onChange = { changed ->
+                            onMixerChange(mixer.copy(channels = mixer.channels.map { if (it.index == changed.index) changed else it }))
+                        })
+                    }
+                    MasterChannelStrip(
+                        volume = mixer.masterVolume,
+                        muted = mixer.masterMuted,
+                        onVolume = { onMixerChange(mixer.copy(masterVolume = it)) },
+                        onMute = { onMixerChange(mixer.copy(masterMuted = !mixer.masterMuted)) }
+                    )
+                }
+                Text("Слоты эффектов зарезервированы. Подключение VST/плагинов добавим отдельным этапом.", color = Muted, fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MixerChannelStrip(channel: MixerChannel, onChange: (MixerChannel) -> Unit) {
+    Column(
+        Modifier.width(108.dp).height(430.dp).clip(RoundedCornerShape(11.dp))
+            .background(Panel).border(1.dp, if (channel.solo) Lime.copy(alpha = .65f) else Line, RoundedCornerShape(11.dp))
+            .padding(7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(channel.name, color = Lime, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Line)) {
+            Box(Modifier.fillMaxWidth((channel.volume / 1.5f).coerceIn(0f, 1f)).fillMaxHeight().background(Lime))
+        }
+        Text("${(channel.volume * 100).roundToInt()}%", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Slider(
+            value = channel.volume.coerceIn(0f, 1.5f),
+            onValueChange = { onChange(channel.copy(volume = it)) },
+            valueRange = 0f..1.5f,
+            colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+        )
+        Text("PAN", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        Slider(
+            value = channel.pan,
+            onValueChange = { onChange(channel.copy(pan = it)) },
+            valueRange = -1f..1f,
+            colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+        )
+        Text(if (channel.pan < -.05f) "L ${(kotlin.math.abs(channel.pan) * 100).roundToInt()}" else if (channel.pan > .05f) "R ${(channel.pan * 100).roundToInt()}" else "CENTER", color = Muted, fontSize = 7.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("M", Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).background(if (channel.muted) RecordRed else Panel2).clickable { onChange(channel.copy(muted = !channel.muted)) }.padding(vertical = 6.dp), color = if (channel.muted) Color.White else Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Text("S", Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).background(if (channel.solo) Lime else Panel2).clickable { onChange(channel.copy(solo = !channel.solo)) }.padding(vertical = 6.dp), color = if (channel.solo) Bg else Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        }
+        Divider(color = Line)
+        Text("EFFECT SLOTS", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        repeat(4) { slot ->
+            Box(
+                Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(5.dp))
+                    .background(Panel2).border(1.dp, Line, RoundedCornerShape(5.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text("+ SLOT ${slot + 1}", color = Muted, fontSize = 7.sp) }
+        }
+    }
+}
+
+@Composable
+private fun MasterChannelStrip(volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit) {
+    Column(
+        Modifier.width(116.dp).height(430.dp).clip(RoundedCornerShape(11.dp))
+            .background(Panel).border(1.dp, Lime.copy(alpha = .55f), RoundedCornerShape(11.dp)).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text("MASTER", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Line)) {
+            Box(Modifier.fillMaxWidth((volume / 1.5f).coerceIn(0f, 1f)).fillMaxHeight().background(Lime))
+        }
+        Text("${(volume * 100).roundToInt()}%", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Slider(value = volume.coerceIn(0f, 1.5f), onValueChange = onVolume, valueRange = 0f..1.5f, colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line))
+        Text("OUTPUT", color = Muted, fontSize = 8.sp)
+        Text(if (muted) "MUTED" else "STEREO", color = if (muted) RecordRed else Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text("M", Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(if (muted) RecordRed else Panel2).clickable { onMute() }.padding(8.dp), color = if (muted) Color.White else Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Black)
+        Divider(color = Line)
+        Text("MASTER OUT", color = Muted, fontSize = 8.sp)
+        Spacer(Modifier.weight(1f))
+        Text("FX SLOTS", color = Muted, fontSize = 8.sp)
+        repeat(4) { slot ->
+            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(5.dp)).background(Panel2).border(1.dp, Line, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                Text("+ SLOT ${slot + 1}", color = Muted, fontSize = 7.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun AudioSettingsDialog(
     themeId: String,
     selectedTheme: String,
@@ -1354,7 +1519,6 @@ private fun AudioSettingsDialog(
     onInputChanged: (Int?) -> Unit
 ) {
     val context = LocalContext.current
-    val manager = remember { context.getSystemService(AudioManager::class.java) }
     val inputs = remember(deviceRevision) { AudioRouteManager.inputDevices(context) }
     val outputs = remember(deviceRevision) { AudioRouteManager.outputDevices(context) }
     var selectedInput by remember(deviceRevision) { mutableIntStateOf(AudioRouteManager.selectedInputId(context) ?: 0) }
@@ -1362,12 +1526,26 @@ private fun AudioSettingsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel2,
-        title = { Text("НАСТРОЙКИ АУДИО", color = Lime, fontWeight = FontWeight.Black) },
+        title = { Text("НАСТРОЙКИ SLAP", color = Lime, fontWeight = FontWeight.Black) },
         text = {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
+                Text("ОФОРМЛЕНИЕ  ·  ${themeId.uppercase()}", color = Lime, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    slapThemes.forEach { theme ->
+                        ThemePreviewCard(
+                            theme = theme,
+                            selected = theme.id == selectedTheme,
+                            onClick = { onThemeChange(theme.id) }
+                        )
+                    }
+                }
+                Divider(color = Line)
                 Text("ВХОД / МИКРОФОН", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 DeviceDropdown(
                     selectedId = selectedInput,
@@ -1398,6 +1576,39 @@ private fun AudioSettingsDialog(
 }
 
 @Composable
+private fun ThemePreviewCard(theme: SlapThemePalette, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.width(142.dp).clip(RoundedCornerShape(12.dp))
+            .background(theme.panel)
+            .border(if (selected) 2.dp else 1.dp, if (selected) theme.accent else theme.line, RoundedCornerShape(12.dp))
+            .clickable { onClick() }.padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(8.dp))
+                .background(Brush.linearGradient(listOf(theme.bg, theme.panel2, theme.panel)))
+                .padding(7.dp)
+        ) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(13.dp).clip(RoundedCornerShape(4.dp)).background(theme.accent), contentAlignment = Alignment.Center) {
+                        Text("S", color = theme.bg, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text("SLAP", color = Color(0xFFF4F6F5), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                }
+                Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                    listOf(.35f, .8f, .52f, .95f, .42f, .7f, .28f, .62f, .88f).forEachIndexed { index, value ->
+                        Box(Modifier.weight(1f).fillMaxHeight(value).clip(RoundedCornerShape(2.dp)).background(if (index % 3 == 0) theme.accent else theme.accent.copy(alpha = .46f)))
+                    }
+                }
+            }
+        }
+        Text(theme.name, color = theme.accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = .7.sp)
+        Text(theme.subtitle, color = theme.muted, fontSize = 8.sp, maxLines = 2, minLines = 2)
+        Text(if (selected) "✓ АКТИВНА" else "ВЫБРАТЬ", color = if (selected) theme.accent else Color(0xFFCDD4D1), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+    }
+}
 private fun DeviceDropdown(
     selectedId: Int,
     devices: List<AudioDeviceInfo>,
