@@ -201,10 +201,14 @@ fun SlapApp() {
 
     LaunchedEffect(playing, recording) {
         while (playing || recording) {
-            elapsedMs = if (playing) VoiceSessionPlayer.positionMs() else elapsedMs + 100L
+            val position = VoiceSessionPlayer.positionMs()
+            if (position > 0L) elapsedMs = position
+            else if (recording) elapsedMs += 100L
             delay(100L)
             val longestTrack = tracks.maxOfOrNull { it.durationMs } ?: 0L
-            if (playing && !recording && longestTrack > 0L && elapsedMs >= longestTrack) {
+            val mediaFinished = playing && !VoiceSessionPlayer.isPlaying()
+            val durationReached = longestTrack > 0L && elapsedMs >= longestTrack
+            if (playing && !recording && (mediaFinished || durationReached)) {
                 VoiceSessionPlayer.stop()
                 playing = false
                 status = "PLAYBACK FINISHED"
