@@ -153,6 +153,7 @@ fun SlapApp() {
     var selectedTheme by remember { mutableStateOf(appPrefs.getString("theme", "default") ?: "default") }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
     applySlapTheme(selectedTheme)
+    LaunchedEffect(selectedTheme) { applyLauncherIcon(context, selectedTheme) }
     SideEffect {
         (context as? ComponentActivity)?.window?.let { window ->
             val color = Bg.toArgb()
