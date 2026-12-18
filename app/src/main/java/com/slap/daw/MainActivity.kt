@@ -116,7 +116,7 @@ fun SlapApp() {
                     } else if (role == "BEAT") {
                         status = "БИТ ИМПОРТИРОВАН  /  АНАЛИЗ НЕДОСТУПЕН"
                     } else {
-                        status = "АУДИОДОРОЖКА ИМПОРТИРОВАНА"
+                        status = "АУДИОДОРОЖКА ДОБАВЛЕНА"
                     }
                     VoiceProjectStore.save(context, tracks, bpm, musicalKey, keyConfidence)
                 }
@@ -187,7 +187,7 @@ fun SlapApp() {
                         VoiceSessionPlayer.stop()
                     }
                 } else {
-                    status = "PLAYING SESSION"
+                    status = "ВОСПРОИЗВЕДЕНИЕ СЕССИИ"
                 }
             }
         }
@@ -299,7 +299,7 @@ fun SlapApp() {
                 },
                 onDelete = { target ->
                     tracks.removeAll { it.id == target.id }
-                    status = "ДОРОЖКА REMOVED"
+                    status = "ДОРОЖКА УДАЛЕНА"
                 },
                 onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
             )
@@ -341,7 +341,7 @@ private fun VoiceHeader(status: String, busy: Boolean, trackCount: Int) {
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                if (busy) "PROCESSING" else trackCount.toString() + " АУДИОДОРОЖЕК",
+                if (busy) "ОБРАБОТКА" else trackCount.toString() + " АУДИОДОРОЖЕК",
                 color = Lime,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold
@@ -397,7 +397,7 @@ private fun VoiceTransport(
         Column(Modifier.padding(start = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(formatTime(elapsedMs), color = White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (recording) "MIC CAPTURE  /  48 KHZ" else if (playing) "SESSION RUNNING" else "READY",
+                if (recording) "МИКРОФОН  /  48 КГц" else if (playing) "СЕССИЯ ИДЁТ" else "ГОТОВО",
                 color = if (recording) RecordRed else Muted,
                 fontSize = 7.sp,
                 letterSpacing = .8.sp
@@ -471,7 +471,7 @@ private fun BeatAnalysisCard(
                     Text(if (bpm > 0) bpm.toString() else "—", color = Lime, fontSize = 21.sp, fontWeight = FontWeight.Black)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("KEY", color = Muted, fontSize = 7.sp)
+                    Text("ТОНАЛЬНОСТЬ", color = Muted, fontSize = 7.sp)
                     Text(musicalKey, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 if (hasBeat && confidence > 0f) {
@@ -486,7 +486,7 @@ private fun BeatAnalysisCard(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
-                if (hasBeat) "БИТ ЗАГРУЖЕН" else "NO БИТ ЗАГРУЖЕН",
+                if (hasBeat) "БИТ ЗАГРУЖЕН" else "БИТ НЕ ЗАГРУЖЕН",
                 color = if (hasBeat) Lime else Muted,
                 fontSize = 7.sp,
                 fontWeight = FontWeight.Bold
@@ -571,8 +571,8 @@ private fun ArrangementTimeline(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon(Icons.Default.LibraryMusic, null, tint = Muted, modifier = Modifier.size(32.dp))
-                    Text("YOUR SESSION IS EMPTY", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("Import a beat, then press REC to record a vocal take.", color = Muted, fontSize = 8.sp)
+                    Text("СЕССИЯ ПОКА ПУСТА", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Импортируй бит и нажми REC, чтобы записать вокал.", color = Muted, fontSize = 8.sp)
                     Text(
                         "＋ ИМПОРТ БИТА",
                         Modifier.clip(RoundedCornerShape(8.dp)).background(Lime)
