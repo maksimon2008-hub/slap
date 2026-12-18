@@ -2,14 +2,14 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio foundation alpha 0.4.3
+## Current milestone: Audio foundation alpha 0.4.4
 
 - Adaptive landscape and portrait workspace layouts
 - Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
 - Workspace editor state is retained while switching tabs and during configuration changes
 - Project settings include selectable tempo, time signature and musical key; those values are reflected in the project strip, transport and Piano Roll
 - Browser sample search with filtered results and preview / queue feedback
-- Expandable visual effects rack with additional effect slots
+- Expandable Effects Rack with live effect bypass and wet controls
 - Arrangement timeline with selectable tracks and interactive Mute / Solo / Record-arm controls
 - Arrangement editor with an editable track list, clip creation, selection, duplication and deletion
 - Per-track Mute / Solo / Record-arm states and adjustable visual level
@@ -17,6 +17,8 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Audible metronome click on Play / Record, synchronized to BPM and time signature
 - Meter-aware one-bar MIDI sequencing from Piano Roll, with per-step velocity, looped playback on Play and live pattern updates without restarting the playhead
 - Short synthesized note audition when tapping a Piano Roll key cell
+- Four built-in synth programs with live waveform, cutoff, resonance and output controls
+- Realtime built-in DSP effects: EQ, compressor, reverb, saturation, echo delay, chorus, phaser and gate
 - Simulated transport clock and bar / beat display while Play or Record is active
 - Session matrix with selectable clips, scene launch states, add/delete clip controls
 - Piano Roll with a 12-pitch keyboard, 16-step note grid, Draw / Select modes, per-step velocity editing and adjustable snap display
