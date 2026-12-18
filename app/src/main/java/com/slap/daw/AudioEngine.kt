@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.os.Process
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -37,7 +38,8 @@ object AudioEngine {
         var amplitude: Double = 0.0,
         var ageSamples: Int = 0,
         val durationSamples: Int,
-        val velocityScale: Double = 1.0
+        val velocityScale: Double = 1.0,
+        var filterState: Double = 0.0
     ) {
         var releasing: Boolean = false
     }
@@ -52,6 +54,10 @@ object AudioEngine {
     @Volatile private var metronomeRevision = 0
     @Volatile private var sequencerActive = false
     @Volatile private var sequenceRevision = 0
+    @Volatile private var synthProgram = 0
+    @Volatile private var synthCutoff = 0.62
+    @Volatile private var synthResonance = 0.38
+    @Volatile private var synthOutput = 0.74
     private var sequenceNotes: List<MidiSequenceNote> = emptyList()
 
     private var audioTrack: AudioTrack? = null
@@ -90,6 +96,19 @@ object AudioEngine {
     fun updateSequence(notes: List<MidiSequenceNote>) {
         synchronized(lock) {
             sequenceNotes = notes.filter { it.step in 0..15 && it.midiNote in 24..108 }
+        }
+    }
+
+    fun setProgram(program: Int) {
+        synthProgram = program.coerceIn(0, 3)
+    }
+
+    fun setParameter(parameter: Int, value: Float) {
+        val normalized = value.coerceIn(0f, 1f).toDouble()
+        when (parameter) {
+            0 -> synthCutoff = normalized
+            1 -> synthResonance = normalized
+            2 -> synthOutput = normalized
         }
     }
 
@@ -257,7 +276,19 @@ object AudioEngine {
 
                             voice.phase += TWO_PI * voice.frequency / SAMPLE_RATE
                             if (voice.phase >= TWO_PI) voice.phase -= TWO_PI
-                            sample += sin(voice.phase) * voice.amplitude * 0.16 * voice.velocityScale
+                            val rawWave = when (synthProgram) {
+                                0 -> (voice.phase / PI) - 1.0
+                                1 -> (sin(voice.phase) + sin(voice.phase * 2.0) * 0.22) / 1.22
+                                2 -> if (voice.phase < PI) 0.65 else -0.65
+                                else -> (sin(voice.phase) + sin(voice.phase * 2.0) * 0.28 + sin(voice.phase * 3.0) * 0.08) / 1.36
+                            }
+                            val cutoffHz = 180.0 + synthCutoff * 7800.0
+                            val filterAlpha = 1.0 - exp(-TWO_PI * cutoffHz / SAMPLE_RATE)
+                            val previousFilter = voice.filterState
+                            voice.filterState += filterAlpha * (rawWave - voice.filterState)
+                            val resonanceAccent = (voice.filterState - previousFilter) * synthResonance * 0.65
+                            sample += (voice.filterState + resonanceAccent) *
+                                voice.amplitude * 0.16 * voice.velocityScale * synthOutput
                             voice.ageSamples += 1
                             if (voice.releasing && voice.amplitude <= 0.0005) iterator.remove()
                         }
