@@ -107,6 +107,9 @@ fun SlapApp() {
     var showTempoDialog by remember { mutableStateOf(false) }
     var showMixerDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
+    var showClipActions by remember { mutableStateOf(false) }
+    var livePeaks by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var liveInputPeak by remember { mutableFloatStateOf(0f) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var takeStartMs by remember { mutableLongStateOf(0L) }
@@ -255,7 +258,11 @@ fun SlapApp() {
             val position = VoiceSessionPlayer.positionMs()
             playheadMs = position
             if (playing) cursorMs = position
-            delay(35L)
+            if (recording) {
+                livePeaks = AudioRecorder.liveWaveform()
+                liveInputPeak = AudioRecorder.inputPeak()
+            }
+            delay(45L)
             val endMs = tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
             if (playing && !recording && endMs > 0L && position >= endMs) {
                 VoiceSessionPlayer.stop()
@@ -364,6 +371,7 @@ fun SlapApp() {
                 )
                 Text("СЕТКА  1/16", color = Muted, fontSize = 7.sp)
             }
+            if (recording) RecordingMonitor(livePeaks, liveInputPeak, playheadMs)
             ArrangementTimeline(
                 modifier = Modifier.weight(1f),
                 tracks = tracks,
@@ -374,7 +382,7 @@ fun SlapApp() {
                 selectedClipId = selectedClipId,
                 onCursorChange = { cursorMs = it.coerceAtLeast(0L); if (!playing && !recording) playheadMs = cursorMs },
                 onSelectClip = { selectedClipId = it },
-                onOpenChannel = { selectedClipId = it; showChannelDialog = true },
+                onOpenChannel = { selectedClipId = it; showClipActions = true },
                 onMoveClip = { clip, deltaMs ->
                     val snapMs = (60_000.0 / tempo.toDouble() / 4.0).roundToInt().coerceAtLeast(1)
                     val moved = (clip.startMs + deltaMs).coerceAtLeast(0L)
@@ -404,7 +412,7 @@ fun SlapApp() {
                 onImport = { if (!busy && !playing && !recording) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SLAP  /  VOICE RECORDING STUDIO  0.8.0", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("SLAP  /  VOICE RECORDING STUDIO  0.8.1", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
                 Spacer(Modifier.weight(1f))
                 Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
@@ -436,6 +444,47 @@ fun SlapApp() {
             message = (clip?.title ?: "Клип") + "\n\nКанал: MASTER (пока без назначения).\nНазначение INSERT-каналов появится вместе с микшером.",
             onDismiss = { showChannelDialog = false }
         )
+    }
+    if (showClipActions) {
+        val clip = tracks.firstOrNull { it.id == selectedClipId }
+        if (clip != null) {
+            ClipActionsDialog(
+                clip = clip,
+                canUndo = AudioNormalizer.canUndo(File(clip.path)),
+                onDismiss = { showClipActions = false },
+                onNormalize = {
+                    showClipActions = false
+                    busy = true
+                    status = "NORMALIZE: ОБРАБОТКА..."
+                    scope.launch {
+                        val file = File(clip.path)
+                        val success = withContext(Dispatchers.IO) { AudioNormalizer.normalize(file) }
+                        if (success) {
+                            val wave = withContext(Dispatchers.Default) { AudioWaveformAnalyzer.analyze(file) }
+                            val index = tracks.indexOfFirst { it.id == clip.id }
+                            if (index >= 0 && wave != null) tracks[index] = clip.copy(waveform = wave.waveform, durationMs = wave.durationMs)
+                            status = "NORMALIZE ГОТОВ · ПИК -1 DBFS"
+                        } else status = "NORMALIZE НЕ НУЖЕН / ФОРМАТ НЕ ПОДДЕРЖИВАЕТСЯ"
+                        busy = false
+                    }
+                },
+                onUndo = {
+                    showClipActions = false
+                    busy = true
+                    scope.launch {
+                        val file = File(clip.path)
+                        val success = withContext(Dispatchers.IO) { AudioNormalizer.undo(file) }
+                        if (success) {
+                            val wave = withContext(Dispatchers.Default) { AudioWaveformAnalyzer.analyze(file) }
+                            val index = tracks.indexOfFirst { it.id == clip.id }
+                            if (index >= 0 && wave != null) tracks[index] = clip.copy(waveform = wave.waveform, durationMs = wave.durationMs)
+                            status = "ОРИГИНАЛ ВОССТАНОВЛЕН"
+                        } else status = "НЕТ РЕЗЕРВНОЙ КОПИИ"
+                        busy = false
+                    }
+                }
+            )
+        }
     }
     if (showSettingsDialog) {
         AudioSettingsDialog(
@@ -885,6 +934,71 @@ private fun ClipBlock(
             }
         }
     }
+}
+
+@Composable
+private fun RecordingMonitor(peaks: List<Float>, inputPeak: Float, positionMs: Long) {
+    Row(
+        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1D1114)).border(1.dp, RecordRed.copy(alpha = .55f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.width(74.dp)) {
+            Text("● REC LIVE", color = RecordRed, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Text(formatTime(positionMs), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Canvas(Modifier.weight(1f).fillMaxHeight()) {
+            drawLine(Color(0xFF553038), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
+            val visible = peaks.takeLast(220)
+            if (visible.isNotEmpty()) {
+                val cell = size.width / visible.size
+                visible.forEachIndexed { index, value ->
+                    val h = (value.coerceIn(0f, 1f) * size.height * .92f).coerceAtLeast(2f)
+                    val x = index * cell + cell / 2f
+                    drawLine(Color(0xFFFF7882), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f),
+                        cell.coerceAtLeast(1f) * .72f, StrokeCap.Round)
+                }
+            }
+        }
+        Column(Modifier.width(58.dp)) {
+            Text("INPUT", color = Muted, fontSize = 7.sp)
+            Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Line)) {
+                Box(Modifier.fillMaxWidth(inputPeak.coerceIn(0f, 1f)).fillMaxHeight()
+                    .background(if (inputPeak > .92f) RecordRed else Lime))
+            }
+            Text((inputPeak * 100).roundToInt().toString() + "%", color = White, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun ClipActionsDialog(
+    clip: VoiceTrack,
+    canUndo: Boolean,
+    onDismiss: () -> Unit,
+    onNormalize: () -> Unit,
+    onUndo: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel2,
+        title = { Text(clip.title, color = Lime, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("NORMALIZE поднимет громкость до пика −1 dBFS, сохраняя исходник для отмены.", color = White, fontSize = 11.sp)
+                Text("Канал микшера: MASTER (пока без INSERT).", color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onNormalize, enabled = clip.role == "VOCAL") { Text("NORMALIZE", color = Lime) }
+                TextButton(onClick = onUndo, enabled = canUndo) { Text("UNDO", color = if (canUndo) White else Muted) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("ЗАКРЫТЬ", color = Muted) } }
+    )
 }
 
 @Composable
