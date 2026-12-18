@@ -70,14 +70,17 @@ fun SlapApp() {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
     val midiNotes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
-        mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12")
+        initialProject.midiNotes.toMutableStateList()
     }
     val midiVelocities = rememberSaveable(saver = snapshotStateListSaver<Int>()) {
-        mutableStateListOf(92, 82, 105, 72, 96, 88, 76, 110, 64, 92, 80, 104, 70, 90, 78, 100)
+        initialProject.midiVelocities.toMutableStateList()
     }
 
-    LaunchedEffect(projectName, bpm, meter, keySignature) {
-        ProjectPreferences.save(context, ProjectMetadata(projectName, bpm, meter, keySignature))
+    LaunchedEffect(projectName, bpm, meter, keySignature, midiNotes.toList(), midiVelocities.toList()) {
+        ProjectPreferences.save(
+            context,
+            ProjectMetadata(projectName, bpm, meter, keySignature, midiNotes.toList(), midiVelocities.toList())
+        )
     }
     LaunchedEffect(playing, recording, bpm, meter) {
         if (playing) {
