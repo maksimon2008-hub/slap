@@ -272,6 +272,7 @@ fun SlapApp() {
                 onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
             )
             ArrangementTimeline(
+                modifier = Modifier.weight(1f),
                 tracks = tracks,
                 bars = bars,
                 width = timelineWidth.dp,
@@ -503,6 +504,7 @@ private fun BeatAnalysisCard(
 
 @Composable
 private fun ArrangementTimeline(
+    modifier: Modifier = Modifier,
     tracks: SnapshotStateList<VoiceTrack>,
     bars: Int,
     width: Dp,
@@ -518,7 +520,7 @@ private fun ArrangementTimeline(
     val timelineDuration = if (bpm > 0) 240_000.0 / bpm.toDouble() * bars else 2_000.0 * bars
 
     Column(
-        Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(Panel).border(1.dp, Line, RoundedCornerShape(16.dp))
             .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
