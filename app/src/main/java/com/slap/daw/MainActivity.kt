@@ -383,7 +383,7 @@ private fun VoiceTransport(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TransportPad(
-            label = if (recording) "STOP REC" else "REC",
+            label = if (recording) "СТОП REC" else "REC",
             tint = RecordRed,
             active = recording,
             enabled = enabled,
@@ -551,7 +551,7 @@ private fun ArrangementTimeline(
             Text(tracks.size.toString() + " ДОРОЖКАS", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
             Text(
-                "+ IMPORT",
+                "+ ИМПОРТ",
                 Modifier.clip(RoundedCornerShape(7.dp)).background(Panel2)
                     .clickable { onImport() }.padding(horizontal = 9.dp, vertical = 7.dp),
                 color = Lime,
