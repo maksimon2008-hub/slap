@@ -22,6 +22,8 @@ object AudioRecorder {
     private val lock = Any()
 
     @Volatile private var recording = false
+    val isRecording: Boolean
+        get() = recording
     @Volatile var isFinalizing: Boolean = false
         private set
 
