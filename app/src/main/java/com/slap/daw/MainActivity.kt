@@ -1103,6 +1103,8 @@ private fun ArrangementTimeline(
                         playheadMs = playheadMs,
                         selectedClipId = selectedClipId,
                         scrollState = scroll,
+                        zoom = zoom,
+                        onZoomChange = onZoomChange,
                         onCursorChange = onCursorChange,
                         onGainPointChange = onGainPointChange,
                         splitMode = splitMode,
@@ -1132,6 +1134,8 @@ private fun VoiceLane(
     playheadMs: Long,
     selectedClipId: String?,
     scrollState: androidx.compose.foundation.ScrollState,
+    zoom: Float,
+    onZoomChange: (Float) -> Unit,
     onCursorChange: (Long) -> Unit,
     onGainPointChange: (VoiceTrack, Float) -> Unit,
     splitMode: Boolean,
@@ -1184,7 +1188,23 @@ private fun VoiceLane(
             }
         }
         Box(
-            Modifier.weight(1f).fillMaxHeight().horizontalScroll(scrollState),
+            Modifier.weight(1f).fillMaxHeight()
+                .pointerInput(zoom) {
+                    detectTransformGestures { centroid, _, zoomChange, _ ->
+                        if (zoomChange != 1f) {
+                            val nextZoom = (zoom * zoomChange.pow(2.0f)).coerceIn(.25f, 8f)
+                            if (kotlin.math.abs(nextZoom - zoom) > .0005f) {
+                                val ratio = nextZoom / zoom
+                                val target = ((scrollState.value + centroid.x) * ratio - centroid.x).roundToInt()
+                                onZoomChange(nextZoom)
+                                launch {
+                                    scrollState.scrollTo(target.coerceIn(0, scrollState.maxValue))
+                                }
+                            }
+                        }
+                    }
+                }
+                .horizontalScroll(scrollState),
             contentAlignment = Alignment.CenterStart
         ) {
             Box(Modifier.width(timelineWidth).fillMaxHeight()) {
@@ -1260,7 +1280,7 @@ private fun ClipBlock(
     }
     Box(
         Modifier.offset { IntOffset(with(density) { (left + dragPx.toDp()).roundToPx() }, with(density) { 8.dp.roundToPx() }) }
-            .width(width).height(67.dp)
+            .width(width).height(76.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(
                 Brush.verticalGradient(
@@ -1295,29 +1315,20 @@ private fun ClipBlock(
         Column(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(clip.title, color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                drawLine(color.copy(alpha = .22f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
                 val peaks = clip.peaks()
                 if (peaks.isNotEmpty()) {
                     val cell = size.width / peaks.size
                     peaks.forEachIndexed { index, peak ->
                         val h = max(2f, peak * size.height * .88f)
                         val x = index * cell + cell / 2f
-                        if (clip.role == "BEAT") {
-                            val barW = max(2f, cell * .76f)
-                            drawRoundRect(
-                                color = color.copy(alpha = if (clip.muted) .20f else .94f),
-                                topLeft = Offset(x - barW / 2f, (size.height - h) / 2f),
-                                size = androidx.compose.ui.geometry.Size(barW, h),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
-                            )
-                        } else {
-                            drawLine(
-                                color = color.copy(alpha = if (clip.muted) .20f else .90f),
-                                start = Offset(x, (size.height - h) / 2f),
-                                end = Offset(x, (size.height + h) / 2f),
-                                strokeWidth = max(1.5f, cell * .46f),
-                                cap = StrokeCap.Round
-                            )
-                        }
+                        drawLine(
+                            color = color.copy(alpha = if (clip.muted) .22f else .94f),
+                            start = Offset(x, (size.height - h) / 2f),
+                            end = Offset(x, (size.height + h) / 2f),
+                            strokeWidth = max(1.7f, cell * .62f),
+                            cap = StrokeCap.Round
+                        )
                     }
                 } else {
                     drawLine(color.copy(alpha = .65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.5f)
