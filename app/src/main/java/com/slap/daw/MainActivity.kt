@@ -102,6 +102,11 @@ fun SlapApp() {
                         AudioAnalyzer.analyze(imported)
                     }
                     val role = if (tracks.none { it.role == "BEAT" }) "BEAT" else "AUDIO"
+                    if (role == "BEAT") {
+                        bpm = 0
+                        musicalKey = "—"
+                        keyConfidence = 0f
+                    }
                     val title = if (role == "BEAT") "БИТ  /  " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
                         durationMs = analysis?.durationMs ?: AudioAnalyzer.durationMs(imported) ?: 0L,
@@ -299,6 +304,11 @@ fun SlapApp() {
                 },
                 onDelete = { target ->
                     tracks.removeAll { it.id == target.id }
+                    if (target.role == "BEAT") {
+                        bpm = 0
+                        musicalKey = "—"
+                        keyConfidence = 0f
+                    }
                     status = "ДОРОЖКА УДАЛЕНА"
                 },
                 onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
