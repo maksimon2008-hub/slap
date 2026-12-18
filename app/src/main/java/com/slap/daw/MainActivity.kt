@@ -1737,13 +1737,9 @@ private fun AudioSettingsDialog(
 
 @Composable
 private fun ThemePreviewCard(theme: SlapThemePalette, selected: Boolean, onClick: () -> Unit) {
+    val scale by animateFloatAsState(if (selected) 1.025f else 1f, tween(220), label = "theme-card-scale")
     Column(
-        Modifier.width(142.dp).clip(RoundedCornerShape(12.dp))
-            .graphicsLayer {
-                val scale by animateFloatAsState(if (selected) 1.025f else 1f, tween(220), label = "theme-card-scale")
-                scaleX = scale
-                scaleY = scale
-            }
+        Modifier.width(142.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(12.dp))
             .background(theme.panel)
             .border(
                 1.dp,
