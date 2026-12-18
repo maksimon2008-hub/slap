@@ -8,6 +8,7 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -47,6 +48,7 @@ object AudioEngine {
     @Volatile private var running = false
     @Volatile private var metronomeBpm = 0
     @Volatile private var beatsPerBar = 4
+    @Volatile private var stepsPerBar = 16
     @Volatile private var metronomeRevision = 0
     @Volatile private var sequencerActive = false
     @Volatile private var sequenceRevision = 0
@@ -57,7 +59,11 @@ object AudioEngine {
 
     fun startMetronome(bpm: Int, meter: String) {
         metronomeBpm = bpm.coerceIn(40, 240)
-        beatsPerBar = meter.substringBefore("/").toIntOrNull()?.coerceIn(1, 12) ?: 4
+        val meterParts = meter.split("/")
+        val numerator = meterParts.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 12) ?: 4
+        val denominator = meterParts.getOrNull(1)?.toIntOrNull()?.coerceIn(2, 16) ?: 4
+        beatsPerBar = (numerator * 4.0 / denominator).roundToInt().coerceIn(1, 12)
+        stepsPerBar = (numerator * 16.0 / denominator).roundToInt().coerceIn(1, 16)
         metronomeRevision += 1
         ensureStarted()
     }
@@ -70,7 +76,11 @@ object AudioEngine {
         synchronized(lock) {
             sequenceNotes = notes.filter { it.step in 0..15 && it.midiNote in 24..108 }
             metronomeBpm = bpm.coerceIn(40, 240)
-            beatsPerBar = meter.substringBefore("/").toIntOrNull()?.coerceIn(1, 12) ?: 4
+            val meterParts = meter.split("/")
+        val numerator = meterParts.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 12) ?: 4
+        val denominator = meterParts.getOrNull(1)?.toIntOrNull()?.coerceIn(2, 16) ?: 4
+        beatsPerBar = (numerator * 4.0 / denominator).roundToInt().coerceIn(1, 12)
+        stepsPerBar = (numerator * 16.0 / denominator).roundToInt().coerceIn(1, 16)
             sequencerActive = true
             sequenceRevision += 1
         }
@@ -219,7 +229,7 @@ object AudioEngine {
                                         )
                                     }
                                 }
-                                val stepsInBar = (beatsPerBar * 4).coerceIn(4, 48)
+                                val stepsInBar = stepsPerBar
                                 sequenceStep = (sequenceStep + 1) % stepsInBar
                                 nextSequenceFrame += framesPerStep
                             }
