@@ -23,7 +23,11 @@ data class VoiceTrack(
     val muted: Boolean = false,
     val startMs: Long = 0L,
     val laneId: String = id,
-    val sourceOffsetMs: Long = 0L
+    val sourceOffsetMs: Long = 0L,
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L,
+    val gainPointDb: Float = 0f,
+    val mixerChannel: Int = 0
 ) {
     fun peaks(): List<Float> = waveform.split(",")
         .mapNotNull { it.toFloatOrNull() }
@@ -64,7 +68,11 @@ object VoiceProjectStore {
                 track.waveform,
                 track.startMs.coerceAtLeast(0L).toString(),
                 track.laneId,
-                track.sourceOffsetMs.coerceAtLeast(0L).toString()
+                track.sourceOffsetMs.coerceAtLeast(0L).toString(),
+                track.fadeInMs.coerceAtLeast(0L).toString(),
+                track.fadeOutMs.coerceAtLeast(0L).toString(),
+                track.gainPointDb.coerceIn(-24f, 6f).toString(),
+                track.mixerChannel.coerceIn(0, 9).toString()
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
@@ -84,7 +92,7 @@ object VoiceProjectStore {
     private fun decode(line: String): VoiceTrack? {
         return try {
             val parts = line.split("|")
-            if (parts.size != 8 && parts.size != 10 && parts.size != 11) return null
+            if (parts.size != 8 && parts.size != 10 && parts.size != 11 && parts.size != 15) return null
             val values = parts.map { String(decoder.decode(it), Charsets.UTF_8) }
             val id = values[0]
             VoiceTrack(
@@ -96,13 +104,76 @@ object VoiceProjectStore {
                 volume = (values[5].toFloatOrNull() ?: 1f).coerceIn(0f, 1f),
                 muted = values[6] == "1",
                 waveform = values[7],
-                startMs = if (values.size == 10) (values[8].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
+                startMs = if (values.size >= 10) (values[8].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
                 laneId = if (values.size >= 10) values[9] else id,
-                sourceOffsetMs = if (values.size >= 11) (values[10].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L
+                sourceOffsetMs = if (values.size >= 11) (values[10].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
+                fadeInMs = if (values.size >= 15) (values[11].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
+                fadeOutMs = if (values.size >= 15) (values[12].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
+                gainPointDb = if (values.size >= 15) (values[13].toFloatOrNull() ?: 0f).coerceIn(-24f, 6f) else 0f,
+                mixerChannel = if (values.size >= 15) (values[14].toIntOrNull() ?: 0).coerceIn(0, 9) else 0
             )
         } catch (_: Exception) {
             null
         }
+    }
+}
+
+
+data class MixerChannel(
+    val index: Int,
+    val name: String = "INSERT ${index + 1}",
+    val volume: Float = 0.85f,
+    val pan: Float = 0f,
+    val muted: Boolean = false,
+    val solo: Boolean = false
+)
+
+data class MixerSettings(
+    val channels: List<MixerChannel> = (0 until 10).map { MixerChannel(it) },
+    val masterVolume: Float = 0.85f,
+    val masterMuted: Boolean = false
+) {
+    companion object {
+        fun defaults() = MixerSettings()
+    }
+}
+
+object MixerStore {
+    private fun prefs(context: Context, projectId: String) =
+        context.getSharedPreferences("slap_voice_project_" + projectId, Context.MODE_PRIVATE)
+
+    fun load(context: Context, projectId: String): MixerSettings {
+        val p = prefs(context, projectId)
+        val channels = (0 until 10).map { index ->
+            MixerChannel(
+                index = index,
+                name = p.getString("mixer_name_$index", "INSERT ${index + 1}") ?: "INSERT ${index + 1}",
+                volume = p.getFloat("mixer_volume_$index", .85f).coerceIn(0f, 1.5f),
+                pan = p.getFloat("mixer_pan_$index", 0f).coerceIn(-1f, 1f),
+                muted = p.getBoolean("mixer_mute_$index", false),
+                solo = p.getBoolean("mixer_solo_$index", false)
+            )
+        }
+        return MixerSettings(
+            channels = channels,
+            masterVolume = p.getFloat("mixer_master_volume", .85f).coerceIn(0f, 1.5f),
+            masterMuted = p.getBoolean("mixer_master_mute", false)
+        )
+    }
+
+    fun save(context: Context, projectId: String, mixer: MixerSettings) {
+        val edit = prefs(context, projectId).edit()
+            .putFloat("mixer_master_volume", mixer.masterVolume.coerceIn(0f, 1.5f))
+            .putBoolean("mixer_master_mute", mixer.masterMuted)
+        mixer.channels.take(10).forEach { channel ->
+            val i = channel.index.coerceIn(0, 9)
+            edit.putString("mixer_name_$i", channel.name.take(18))
+                .putFloat("mixer_volume_$i", channel.volume.coerceIn(0f, 1.5f))
+                .putFloat("mixer_pan_$i", channel.pan.coerceIn(-1f, 1f))
+                .putBoolean("mixer_mute_$i", channel.muted)
+                .putBoolean("mixer_solo_$i", channel.solo)
+        }
+        edit.apply()
     }
 }
 
@@ -305,6 +376,8 @@ object VoiceSessionPlayer {
     private val scheduledStarts = mutableListOf<Runnable>()
     private val trackStartPositions = mutableMapOf<String, Long>()
     private val trackSourceOffsets = mutableMapOf<String, Long>()
+    private var currentTracks: List<VoiceTrack> = emptyList()
+    private var currentMixer: MixerSettings = MixerSettings.defaults()
     private var generation = 0
     @Volatile private var playing = false
     @Volatile private var startedAtMs = 0L
@@ -317,11 +390,10 @@ object VoiceSessionPlayer {
         return (sessionStartPositionMs + SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
     }
 
-    fun play(context: Context, tracks: List<VoiceTrack>, startPositionMs: Long, onStarted: (Boolean) -> Unit) {
+    fun play(context: Context, tracks: List<VoiceTrack>, startPositionMs: Long, onStarted: (Boolean) -> Unit, mixer: MixerSettings = MixerSettings.defaults()) {
         stop()
         val active = tracks.filter { track ->
-            !track.muted &&
-                File(track.path).isFile &&
+            File(track.path).isFile &&
                 (track.durationMs <= 0L || startPositionMs < track.startMs + track.durationMs)
         }
         val token = synchronized(lock) {
@@ -341,6 +413,8 @@ object VoiceSessionPlayer {
         val candidates = active.associate { it.id to MediaPlayer() }
         synchronized(lock) {
             pendingPlayers.addAll(candidates.values)
+            currentTracks = active
+            currentMixer = mixer
             trackStartPositions.clear()
             active.forEach {
                 trackStartPositions[it.id] = it.startMs
@@ -374,6 +448,7 @@ object VoiceSessionPlayer {
                 1 -> {
                     try {
                         val outputDevice = AudioRouteManager.selectedOutput(context)
+                        applyMixForPosition(startPositionMs)
                         active.forEach { track ->
                             val player = candidates.getValue(track.id)
                             val localPosition = (startPositionMs - track.startMs).coerceAtLeast(0L) + track.sourceOffsetMs
@@ -412,8 +487,7 @@ object VoiceSessionPlayer {
         active.forEach { track ->
             val player = candidates.getValue(track.id)
             try {
-                val gain = track.volume.coerceIn(0f, 1f)
-                player.setVolume(if (track.muted) 0f else gain, if (track.muted) 0f else gain)
+                player.setVolume(0f, 0f)
                 player.setOnPreparedListener {
                     preparedCount += 1
                     finishPreparation()
@@ -468,6 +542,40 @@ object VoiceSessionPlayer {
         }
     }
 
+    fun updateMix(positionMs: Long, tracks: List<VoiceTrack>, mixer: MixerSettings) {
+        synchronized(lock) {
+            currentTracks = tracks
+            currentMixer = mixer
+            applyMixForPosition(positionMs)
+        }
+    }
+
+    private fun applyMixForPosition(positionMs: Long) {
+        val allChannels = currentMixer.channels
+        val soloActive = allChannels.any { it.solo }
+        val masterGain = if (currentMixer.masterMuted) 0f else currentMixer.masterVolume.coerceIn(0f, 1.5f)
+        players.forEach { (id, player) ->
+            val track = currentTracks.firstOrNull { it.id == id } ?: return@forEach
+            val channel = allChannels.getOrNull(track.mixerChannel.coerceIn(0, 9)) ?: MixerChannel(0)
+            val elapsed = (positionMs - track.startMs).coerceAtLeast(0L)
+            val duration = track.durationMs.coerceAtLeast(1L)
+            val progress = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            val fadeIn = if (track.fadeInMs > 0L) (elapsed.toFloat() / track.fadeInMs).coerceIn(0f, 1f) else 1f
+            val remaining = (duration - elapsed).coerceAtLeast(0L)
+            val fadeOut = if (track.fadeOutMs > 0L) (remaining.toFloat() / track.fadeOutMs).coerceIn(0f, 1f) else 1f
+            val middleGain = Math.pow(10.0, track.gainPointDb.coerceIn(-24f, 6f).toDouble() / 20.0).toFloat()
+            val pointGain = if (progress <= .5f) 1f + (middleGain - 1f) * (progress * 2f)
+                else middleGain + (1f - middleGain) * ((progress - .5f) * 2f)
+            val soloMuted = soloActive && !channel.solo
+            val muted = track.muted || channel.muted || soloMuted || currentMixer.masterMuted
+            val gain = if (muted) 0f else (track.volume * channel.volume * masterGain * fadeIn * fadeOut * pointGain).coerceIn(0f, 1f)
+            val pan = channel.pan.coerceIn(-1f, 1f)
+            val left = gain * if (pan > 0f) 1f - pan else 1f
+            val right = gain * if (pan < 0f) 1f + pan else 1f
+            try { player.setVolume(left.coerceIn(0f, 1f), right.coerceIn(0f, 1f)) } catch (_: IllegalStateException) { }
+        }
+    }
+
     fun setTrackVolume(id: String, volume: Float, muted: Boolean) {
         synchronized(lock) {
             val gain = if (muted) 0f else volume.coerceIn(0f, 1f)
@@ -496,6 +604,8 @@ object VoiceSessionPlayer {
             val copy = (players.values + pendingPlayers).distinct()
             trackStartPositions.clear()
             trackSourceOffsets.clear()
+            currentTracks = emptyList()
+            currentMixer = MixerSettings.defaults()
             players.clear()
             pendingPlayers.clear()
             copy
