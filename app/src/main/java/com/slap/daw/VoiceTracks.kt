@@ -304,6 +304,7 @@ object VoiceSessionPlayer {
     private val pendingPlayers = mutableListOf<MediaPlayer>()
     private val scheduledStarts = mutableListOf<Runnable>()
     private val trackStartPositions = mutableMapOf<String, Long>()
+    private val trackSourceOffsets = mutableMapOf<String, Long>()
     private var generation = 0
     @Volatile private var playing = false
     @Volatile private var startedAtMs = 0L
@@ -341,7 +342,10 @@ object VoiceSessionPlayer {
         synchronized(lock) {
             pendingPlayers.addAll(candidates.values)
             trackStartPositions.clear()
-            active.forEach { trackStartPositions[it.id] = track.startMs }
+            active.forEach {
+                trackStartPositions[it.id] = it.startMs
+                trackSourceOffsets[it.id] = it.sourceOffsetMs
+            }
         }
         var preparedCount = 0
         var failed = false
@@ -442,14 +446,15 @@ object VoiceSessionPlayer {
             startedAtMs = SystemClock.elapsedRealtime()
             players.forEach { (id, player) ->
                 val trackStart = trackStartPositions[id] ?: 0L
+                val sourceOffset = trackSourceOffsets[id] ?: 0L
                 try {
                     if (target >= trackStart) {
-                        val local = target - trackStart
+                        val local = target - trackStart + sourceOffset
                         player.seekTo(local.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                         if (!player.isPlaying) player.start()
                     } else {
                         if (player.isPlaying) player.pause()
-                        player.seekTo(0)
+                        player.seekTo(sourceOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                         val task = Runnable {
                             synchronized(lock) {
                                 if (playing && players[id] === player) try { player.start() } catch (_: Exception) { }
@@ -490,6 +495,7 @@ object VoiceSessionPlayer {
             scheduledStarts.clear()
             val copy = (players.values + pendingPlayers).distinct()
             trackStartPositions.clear()
+            trackSourceOffsets.clear()
             players.clear()
             pendingPlayers.clear()
             copy
