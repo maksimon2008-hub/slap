@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="slap_icon_background">#142319</color>
+    <color name="slap_icon_default_bg">#142319</color>
+    <color name="slap_icon_solar_bg">#3A1D0B</color>
+    <color name="slap_icon_neptune_bg">#09243D</color>
+    <color name="slap_icon_lunar_bg">#252B3A</color>
+    <color name="slap_icon_breeze_bg">#10332F</color>
 </resources>
