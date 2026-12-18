@@ -207,7 +207,7 @@ fun SlapApp() {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo(projectName, meter, keySignature)
                         screenStateHolder.SaveableStateProvider(page) {
-                            WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, Modifier.weight(1f)) { selectedTrack = it }
+                            WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, recordingStatus, Modifier.weight(1f)) { selectedTrack = it }
                         }
                     }
                 }
@@ -215,7 +215,7 @@ fun SlapApp() {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
                 ProjectInfo(projectName, meter, keySignature)
                 screenStateHolder.SaveableStateProvider(page) {
-                    WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, Modifier.weight(1f)) { selectedTrack = it }
+                    WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, recordingStatus, Modifier.weight(1f)) { selectedTrack = it }
                 }
             }
             Footer(wide)
@@ -243,6 +243,7 @@ private fun WorkspacePage(
     keySignature: String,
     notes: SnapshotStateList<String>,
     velocities: SnapshotStateList<Int>,
+    recordingStatus: String,
     modifier: Modifier = Modifier,
     onTrackSelect: (Int) -> Unit
 ) {
@@ -253,7 +254,7 @@ private fun WorkspacePage(
         "MIXER" -> MixerView(modifier)
         "INSTRUMENTS" -> InstrumentsView(modifier)
         "EFFECTS" -> EffectsView(modifier)
-        else -> BrowserView(modifier)
+        else -> BrowserView(recordingStatus, modifier)
     }
 }
 
@@ -1084,8 +1085,9 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BrowserView(modifier: Modifier = Modifier) {
+private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val takeRefreshKey = recordingStatus
     val recordings = AudioRecorder.listRecordings(context)
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
     var selected by rememberSaveable { mutableIntStateOf(0) }
