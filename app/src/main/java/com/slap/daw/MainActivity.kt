@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -67,6 +68,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -203,6 +205,15 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     var takeStartMs by remember { mutableLongStateOf(0L) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
     var splitMode by remember { mutableStateOf(false) }
+    var countInEnabled by remember { mutableStateOf(appPrefs.getBoolean("count_in_enabled", false)) }
+    var metronomeEnabled by remember { mutableStateOf(appPrefs.getBoolean("metronome_enabled", false)) }
+    var countInActive by remember { mutableStateOf(false) }
+    var countInBeat by remember { mutableIntStateOf(0) }
+    var countInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val clickGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 82) }
+    DisposableEffect(clickGenerator) {
+        onDispose { clickGenerator.release() }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -234,6 +245,14 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     }
 
     fun stopSession() {
+        if (countInActive) {
+            countInJob?.cancel()
+            countInJob = null
+            countInActive = false
+            countInBeat = 0
+            status = "ОТСЧЁТ ОТМЕНЁН"
+            return
+        }
         val wasRecording = recording
         val stoppedAt = if (playing || recording) VoiceSessionPlayer.positionMs() else cursorMs
         if (stoppedAt > 0L) {
@@ -333,10 +352,50 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         }, mixer)
     }
 
+    fun startRecordingWithCountIn() {
+        if (!countInEnabled) {
+            startSession(alsoRecord = true)
+            return
+        }
+        if (busy || recording || countInActive) return
+        countInActive = true
+        countInBeat = 0
+        status = "ПОДГОТОВКА · COUNT-IN"
+        countInJob?.cancel()
+        countInJob = scope.launch {
+            val beatMs = (60_000.0 / tempo.toDouble()).roundToInt().toLong().coerceAtLeast(120L)
+            repeat(3) { index ->
+                countInBeat = index + 1
+                status = "ОТСЧЁТ ${index + 1} / 3"
+                clickGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 65)
+                delay(beatMs)
+            }
+            countInActive = false
+            countInBeat = 0
+            countInJob = null
+            startSession(alsoRecord = true)
+        }
+    }
+
+    LaunchedEffect(playing, metronomeEnabled, tempo, countInActive) {
+        if (playing && metronomeEnabled && !countInActive) {
+            val beatMs = (60_000.0 / tempo.toDouble()).roundToInt().toLong().coerceAtLeast(120L)
+            var beat = 0
+            while (playing && metronomeEnabled && !countInActive) {
+                clickGenerator.startTone(
+                    if (beat % 4 == 0) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
+                    if (beat % 4 == 0) 70 else 45
+                )
+                beat++
+                delay(beatMs)
+            }
+        }
+    }
+
     val microphonePermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startSession(alsoRecord = true)
+        if (granted) startRecordingWithCountIn()
         else status = "НЕТ РАЗРЕШЕНИЯ НА МИКРОФОН"
     }
 
@@ -433,10 +492,10 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     }
 
     val onRecord = {
-        if (recording) {
+        if (recording || countInActive) {
             stopSession()
         } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startSession(alsoRecord = true)
+            startRecordingWithCountIn()
         } else {
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
