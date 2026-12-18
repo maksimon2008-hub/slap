@@ -1,5 +1,6 @@
 package com.slap.daw
 
+import android.content.Context
 import android.media.MediaPlayer
 import android.os.SystemClock
 import java.io.File
@@ -35,8 +36,8 @@ object VoiceProjectStore {
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
 
-    fun load(context: android.content.Context): List<VoiceTrack> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+    fun load(context: Context): List<VoiceTrack> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString("tracks", null)
             ?.split("\n")
             ?.mapNotNull(::decode)
@@ -44,7 +45,7 @@ object VoiceProjectStore {
             ?: emptyList()
     }
 
-    fun save(context: android.content.Context, tracks: List<VoiceTrack>, bpm: Int, key: String, confidence: Float) {
+    fun save(context: Context, tracks: List<VoiceTrack>, bpm: Int, key: String, confidence: Float) {
         val encoded = tracks.joinToString("\n") { track ->
             listOf(
                 track.id,
@@ -52,24 +53,24 @@ object VoiceProjectStore {
                 track.path,
                 track.role,
                 track.durationMs.toString(),
-                track.volume.coerceIn(0f, 1.5f).toString(),
+                track.volume.coerceIn(0f, 1f).toString(),
                 if (track.muted) "1" else "0",
                 track.waveform
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
         }
-        context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString("tracks", encoded)
-            .putInt("bpm", bpm.coerceIn(40, 240))
+            .putInt("bpm", bpm.coerceIn(0, 240))
             .putString("musical_key", key)
             .putFloat("key_confidence", confidence.coerceIn(0f, 1f))
             .apply()
     }
 
-    fun loadAnalysis(context: android.content.Context): Triple<Int, String, Float> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+    fun loadAnalysis(context: Context): Triple<Int, String, Float> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return Triple(
             prefs.getInt("bpm", 0).coerceIn(0, 240),
             prefs.getString("musical_key", "—") ?: "—",
@@ -82,15 +83,13 @@ object VoiceProjectStore {
             val parts = line.split("|")
             if (parts.size != 8) return null
             val values = parts.map { String(decoder.decode(it), Charsets.UTF_8) }
-            val duration = values[4].toLongOrNull() ?: 0L
-            val volume = values[5].toFloatOrNull() ?: 1f
             VoiceTrack(
                 id = values[0],
                 title = values[1],
                 path = values[2],
                 role = values[3],
-                durationMs = duration.coerceAtLeast(0L),
-                volume = volume.coerceIn(0f, 1.5f),
+                durationMs = (values[4].toLongOrNull() ?: 0L).coerceAtLeast(0L),
+                volume = (values[5].toFloatOrNull() ?: 1f).coerceIn(0f, 1f),
                 muted = values[6] == "1",
                 waveform = values[7]
             )
@@ -101,13 +100,13 @@ object VoiceProjectStore {
 }
 
 /**
- * Starts all tracks as one multitrack session. MediaPlayer is used here so
- * imported AAC/MP3/OGG and device-supported formats can play without a PCM
- * copy of the complete song in memory.
+ * Schedules all prepared tracks to start together. Playback is best-effort
+ * synchronized by Android MediaPlayer, not sample-accurate.
  */
 object VoiceSessionPlayer {
     private val lock = Any()
     private val players = linkedMapOf<String, MediaPlayer>()
+    private val pendingPlayers = mutableListOf<MediaPlayer>()
     private var generation = 0
     @Volatile private var playing = false
     @Volatile private var startedAtMs = 0L
@@ -131,61 +130,78 @@ object VoiceSessionPlayer {
             return
         }
 
-        val token: Int
-        synchronized(lock) {
-            generation += 1
-            token = generation
-        }
+        val token = synchronized(lock) { ++generation }
+        val candidates = active.associate { it.id to MediaPlayer() }
+        synchronized(lock) { pendingPlayers.addAll(candidates.values) }
 
         var preparedCount = 0
+        var completionCount = 0
         var failed = false
-        var delivered = false
-        val newPlayers = linkedMapOf<String, MediaPlayer>()
+        var preparationFinished = false
 
         fun finishPreparation() {
-            val shouldStart = synchronized(lock) {
-                if (token != generation || delivered) return
-                delivered = true
-                if (failed || preparedCount != active.size) {
-                    playing = false
-                    false
-                } else {
-                    players.clear()
-                    players.putAll(newPlayers)
-                    startedAtMs = SystemClock.elapsedRealtime()
-                    playing = true
-                    true
+            val outcome = synchronized(lock) {
+                when {
+                    token != generation || preparationFinished -> 0
+                    preparedCount < active.size -> 0
+                    else -> {
+                        preparationFinished = true
+                        pendingPlayers.removeAll(candidates.values.toSet())
+                        if (failed) {
+                            -1
+                        } else {
+                            players.clear()
+                            players.putAll(candidates)
+                            startedAtMs = SystemClock.elapsedRealtime()
+                            playing = true
+                            1
+                        }
+                    }
                 }
             }
-            if (shouldStart) {
-                try {
-                    // Players are prepared before any of them starts, keeping
-                    // the backing beat and vocal lanes close to sample-aligned.
-                    newPlayers.values.forEach { it.start() }
-                    onStarted(true)
-                } catch (_: Exception) {
-                    stop()
+
+            when (outcome) {
+                1 -> {
+                    try {
+                        candidates.values.forEach { it.start() }
+                        onStarted(true)
+                    } catch (_: Exception) {
+                        stop()
+                        onStarted(false)
+                    }
+                }
+                -1 -> {
+                    candidates.values.forEach(::safeRelease)
                     onStarted(false)
                 }
-            } else {
-                newPlayers.values.forEach { safeRelease(it) }
-                onStarted(false)
+                else -> Unit
             }
         }
 
         active.forEach { track ->
-            val player = MediaPlayer()
-            newPlayers[track.id] = player
+            val player = candidates.getValue(track.id)
             try {
-                player.setVolume(track.volume.coerceIn(0f, 1.5f), track.volume.coerceIn(0f, 1.5f))
+                val gain = track.volume.coerceIn(0f, 1f)
+                player.setVolume(gain, gain)
                 player.setOnPreparedListener {
                     preparedCount += 1
-                    if (preparedCount == active.size) finishPreparation()
+                    finishPreparation()
+                }
+                player.setOnCompletionListener {
+                    val allFinished = synchronized(lock) {
+                        if (token != generation) {
+                            false
+                        } else {
+                            completionCount += 1
+                            completionCount >= active.size
+                        }
+                    }
+                    if (allFinished) playing = false
                 }
                 player.setOnErrorListener { _, _, _ ->
                     failed = true
                     preparedCount += 1
-                    if (preparedCount == active.size) finishPreparation()
+                    finishPreparation()
                     true
                 }
                 player.setDataSource(track.path)
@@ -193,17 +209,18 @@ object VoiceSessionPlayer {
             } catch (_: Exception) {
                 failed = true
                 preparedCount += 1
-                if (preparedCount == active.size) finishPreparation()
+                finishPreparation()
             }
         }
     }
 
     fun setTrackVolume(id: String, volume: Float, muted: Boolean) {
         synchronized(lock) {
-            players[id]?.setVolume(
-                if (muted) 0f else volume.coerceIn(0f, 1.5f),
-                if (muted) 0f else volume.coerceIn(0f, 1.5f)
-            )
+            val gain = if (muted) 0f else volume.coerceIn(0f, 1f)
+            try {
+                players[id]?.setVolume(gain, gain)
+            } catch (_: IllegalStateException) {
+            }
         }
     }
 
@@ -212,8 +229,9 @@ object VoiceSessionPlayer {
             generation += 1
             playing = false
             startedAtMs = 0L
-            val copy = players.values.toList()
+            val copy = (players.values + pendingPlayers).distinct()
             players.clear()
+            pendingPlayers.clear()
             copy
         }
         old.forEach(::safeRelease)
