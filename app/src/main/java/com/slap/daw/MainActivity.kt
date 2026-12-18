@@ -341,7 +341,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         VoiceSessionPlayer.updateMix(playheadMs, tracks.toList(), mixer)
     }
 
-    LaunchedEffect(playing, recording) {
+    LaunchedEffect(playing, recording, mixer) {
         while (playing || recording) {
             val position = VoiceSessionPlayer.positionMs()
             playheadMs = position
@@ -351,7 +351,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 livePeaks = AudioRecorder.liveWaveform()
                 liveInputPeak = AudioRecorder.inputPeak()
             }
-            delay(45L)
+            delay(20L)
             val endMs = tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
             if (playing && !recording && endMs > 0L && position >= endMs) {
                 VoiceSessionPlayer.stop()
