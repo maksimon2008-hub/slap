@@ -512,7 +512,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 onCursorChange = { moveCursorTo(it) },
                 onGainPointChange = { clip, db ->
                     val index = tracks.indexOfFirst { it.id == clip.id }
-                    if (index >= 0) tracks[index] = clip.copy(gainPointDb = db.coerceIn(-24f, 6f))
+                    if (index >= 0) tracks[index] = clip.copy(gainPointDb = db.coerceIn(-12f, 6f))
                 },
                 splitMode = splitMode,
                 onToggleSplit = { splitMode = !splitMode },
@@ -1213,9 +1213,10 @@ private fun ClipBlock(
                 } else {
                     drawLine(color.copy(alpha = .65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.5f)
                 }
-                val centerY = size.height / 2f - (clip.gainPointDb.coerceIn(-24f, 6f) / 30f) * size.height * .8f
-                drawLine(Lime.copy(alpha = .9f), Offset(0f, size.height / 2f), Offset(size.width / 2f, centerY), 1.6f)
-                drawLine(Lime.copy(alpha = .9f), Offset(size.width / 2f, centerY), Offset(size.width, size.height / 2f), 1.6f)
+                val baselineY = size.height * .78f
+                val centerY = (baselineY - (clip.gainPointDb.coerceIn(-12f, 6f) / 18f) * size.height * .45f).coerceIn(2f, size.height - 2f)
+                drawLine(Lime.copy(alpha = .9f), Offset(0f, baselineY), Offset(size.width / 2f, centerY), 1.6f)
+                drawLine(Lime.copy(alpha = .9f), Offset(size.width / 2f, centerY), Offset(size.width, baselineY), 1.6f)
                 if (clip.fadeInMs > 0L) {
                     val fadeX = (clip.fadeInMs.toFloat() / clip.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) * size.width
                     drawLine(White.copy(alpha = .85f), Offset(0f, size.height), Offset(fadeX, 0f), 1.2f)
@@ -1228,13 +1229,13 @@ private fun ClipBlock(
         }
         if (selected) {
             Box(
-                    Modifier.align(Alignment.Center).offset(y = (-clip.gainPointDb * .42f).dp)
+                    Modifier.align(Alignment.BottomCenter).offset(y = (-14f - clip.gainPointDb * .75f).dp)
                         .size(13.dp).clip(CircleShape).background(Lime)
                         .border(1.dp, Bg, CircleShape)
                         .draggable(
                             orientation = Orientation.Vertical,
                             state = rememberDraggableState { delta ->
-                                val next = (clip.gainPointDb - delta / density.density * .9f).coerceIn(-24f, 6f)
+                                val next = (clip.gainPointDb - delta / density.density * .9f).coerceIn(-12f, 6f)
                                 onGainPointChange(next)
                             }
                         )
@@ -1316,9 +1317,9 @@ private fun ClipActionsDialog(
                 )
                 Text("ЦЕНТРАЛЬНАЯ ТОЧКА  ·  ${"%.1f".format(java.util.Locale.US, clip.gainPointDb)} dB", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Slider(
-                    value = clip.gainPointDb.coerceIn(-24f, 6f),
-                    onValueChange = { onClipChange(clip.copy(gainPointDb = it)) },
-                    valueRange = -24f..6f,
+                    value = clip.gainPointDb.coerceIn(-12f, 6f),
+                    onValueChange = { onClipChange(clip.copy(gainPointDb = it.coerceIn(-12f, 6f))) },
+                    valueRange = -12f..6f,
                     colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
                 )
                 Text("Точку также можно двигать прямо на клипе: вверх — громче, вниз — тише. Положительное усиление ограничено запасом громкости Android.", color = Muted, fontSize = 9.sp)
