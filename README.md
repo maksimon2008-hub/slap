@@ -2,10 +2,11 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio foundation alpha 0.4.1
+## Current milestone: Audio foundation alpha 0.4.2
 
 - Adaptive landscape and portrait workspace layouts
-- Project settings are stored locally on the device; workspace editor state is retained while switching tabs and during configuration changes
+- Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
+- Workspace editor state is retained while switching tabs and during configuration changes
 - Project settings include selectable tempo, time signature and musical key; those values are reflected in the project strip, transport and Piano Roll
 - Browser sample search with filtered results and preview / queue feedback
 - Expandable visual effects rack with additional effect slots
