@@ -7,21 +7,13 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import java.io.File
 import java.nio.ByteOrder
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.ln
-import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
-data class AudioAnalysisResult(
+data class AudioWaveformResult(
     val durationMs: Long,
-    val bpm: Int,
-    val musicalKey: String,
-    val confidence: Float,
     val waveform: String
 )
 
@@ -30,28 +22,19 @@ data class AudioAnalysisResult(
  * beat. Uses Android's installed MediaCodec audio decoders, so MP3/M4A/AAC/OGG
  * support follows the codecs available on the device.
  */
-object AudioAnalyzer {
-    private const val ANALYSIS_SECONDS = 75
+object AudioWaveformAnalyzer {
+    private const val ANALYSIS_SECONDS = 180
     private const val TARGET_RATE = 11_025
-    private const val WAVEFORM_BARS = 112
+    private const val WAVEFORM_BARS = 256
 
-    fun analyze(file: File): AudioAnalysisResult? {
+    fun analyze(file: File): AudioWaveformResult? {
         val decoded = decodeForAnalysis(file) ?: return null
-        if (decoded.samples.size < decoded.sampleRate * 8) return null
+        if (decoded.samples.size < decoded.sampleRate) return null
 
-        val bpm = estimateBpm(decoded.samples, decoded.sampleRate)
-        val (key, confidence) = estimateKey(decoded.samples, decoded.sampleRate)
         val waveform = buildWaveform(decoded.samples, WAVEFORM_BARS)
-        val analysedDuration = (decoded.samples.size.toDouble() / decoded.sampleRate * 1000.0).toLong()
-        val duration = mediaDurationMs(file) ?: analysedDuration
-
-        return AudioAnalysisResult(
-            durationMs = duration,
-            bpm = bpm,
-            musicalKey = key,
-            confidence = confidence,
-            waveform = waveform
-        )
+        val decodedDuration = (decoded.samples.size.toDouble() / decoded.sampleRate * 1000.0).toLong()
+        val duration = mediaDurationMs(file) ?: decodedDuration
+        return AudioWaveformResult(durationMs = duration, waveform = waveform)
     }
 
     private data class DecodedAudio(val samples: FloatArray, val sampleRate: Int)
@@ -208,172 +191,6 @@ object AudioAnalyzer {
             null
         } finally {
             try { retriever.release() } catch (_: Exception) {}
-        }
-    }
-
-    private fun estimateBpm(samples: FloatArray, sampleRate: Int): Int {
-        val window = 1024
-        val hop = 512
-        val frameCount = (samples.size - window).coerceAtLeast(0) / hop
-        if (frameCount < 80) return 0
-
-        val energy = FloatArray(frameCount)
-        for (frame in 0 until frameCount) {
-            val start = frame * hop
-            var sum = 0.0
-            for (i in 0 until window) {
-                val value = samples[start + i].toDouble()
-                sum += value * value
-            }
-            energy[frame] = sqrt(sum / window).toFloat()
-        }
-
-        val onset = FloatArray(frameCount)
-        for (i in 1 until frameCount) {
-            onset[i] = max(0f, energy[i] - energy[i - 1])
-        }
-        val mean = onset.average().toFloat()
-        for (i in onset.indices) onset[i] = max(0f, onset[i] - mean * 0.35f)
-        if (onset.none { it > 0.00001f }) return 0
-
-        val secondsPerHop = hop.toDouble() / sampleRate
-        val minLag = (60.0 / 190.0 / secondsPerHop).roundToInt().coerceAtLeast(1)
-        val maxLag = (60.0 / 65.0 / secondsPerHop).roundToInt().coerceAtMost(frameCount / 2)
-        var bestLag = 0
-        var bestScore = Double.NEGATIVE_INFINITY
-
-        for (lag in minLag..maxLag) {
-            var correlation = 0.0
-            var normA = 0.0
-            var normB = 0.0
-            for (i in lag until frameCount) {
-                val a = onset[i].toDouble()
-                val b = onset[i - lag].toDouble()
-                correlation += a * b
-                normA += a * a
-                normB += b * b
-            }
-            val score = correlation / sqrt(max(1e-12, normA * normB))
-            if (score > bestScore) {
-                bestScore = score
-                bestLag = lag
-            }
-        }
-
-        if (bestLag == 0) return 0
-        var bpm = (60.0 / (bestLag * secondsPerHop)).roundToInt()
-        while (bpm < 75) bpm *= 2
-        while (bpm > 180) bpm = (bpm / 2.0).roundToInt()
-        return bpm.coerceIn(60, 200)
-    }
-
-    private fun estimateKey(samples: FloatArray, sampleRate: Int): Pair<String, Float> {
-        val size = 8192
-        if (samples.size < size) return "—" to 0f
-        val chroma = DoubleArray(12)
-        val real = DoubleArray(size)
-        val imag = DoubleArray(size)
-        var segments = 0
-
-        val hop = size / 2
-        var start = 0
-        while (start + size <= samples.size) {
-            for (i in 0 until size) {
-                val window = 0.5 - 0.5 * cos(2.0 * PI * i / (size - 1))
-                real[i] = samples[start + i].toDouble() * window
-                imag[i] = 0.0
-            }
-            fft(real, imag)
-            for (bin in 3 until size / 2) {
-                val frequency = bin.toDouble() * sampleRate / size
-                if (frequency !in 55.0..2100.0) continue
-                val magnitude = kotlin.math.hypot(real[bin], imag[bin])
-                val midi = (69.0 + 12.0 * log2(frequency / 440.0)).roundToInt()
-                val pitchClass = ((midi % 12) + 12) % 12
-                chroma[pitchClass] += magnitude
-            }
-            segments += 1
-            start += hop
-            if (segments >= 22) break
-        }
-
-        val chromaTotal = chroma.sum()
-        if (chromaTotal < 0.0001) return "—" to 0f
-        val chromaMean = chroma.average()
-        for (i in chroma.indices) chroma[i] = max(0.0, chroma[i] - chromaMean * 0.25)
-
-        val major = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
-        val minor = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
-        val names = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
-
-        var best = Double.NEGATIVE_INFINITY
-        var second = Double.NEGATIVE_INFINITY
-        var bestName = "—"
-        for (root in 0 until 12) {
-            for ((profile, mode) in listOf(major to "major", minor to "minor")) {
-                var score = 0.0
-                var templateMean = profile.average()
-                for (pitch in 0 until 12) {
-                    score += (chroma[(pitch + root) % 12] - chromaMean) * (profile[pitch] - templateMean)
-                }
-                if (score > best) {
-                    second = best
-                    best = score
-                    bestName = names[root] + " " + if (mode == "major") "мажор" else "минор"
-                } else if (score > second) {
-                    second = score
-                }
-            }
-        }
-        val confidence = if (best <= 0.0) 0f else ((best - second) / abs(best)).toFloat().coerceIn(0f, 1f)
-        return bestName to confidence
-    }
-
-    private fun fft(real: DoubleArray, imag: DoubleArray) {
-        val n = real.size
-        var j = 0
-        for (i in 1 until n) {
-            var bit = n shr 1
-            while ((j and bit) != 0) {
-                j = j xor bit
-                bit = bit shr 1
-            }
-            j = j xor bit
-            if (i < j) {
-                val tempReal = real[i]
-                real[i] = real[j]
-                real[j] = tempReal
-                val tempImag = imag[i]
-                imag[i] = imag[j]
-                imag[j] = tempImag
-            }
-        }
-
-        var length = 2
-        while (length <= n) {
-            val angle = -2.0 * PI / length
-            val wLengthReal = cos(angle)
-            val wLengthImag = kotlin.math.sin(angle)
-            var start = 0
-            while (start < n) {
-                var wReal = 1.0
-                var wImag = 0.0
-                for (offset in 0 until length / 2) {
-                    val even = start + offset
-                    val odd = even + length / 2
-                    val oddReal = real[odd] * wReal - imag[odd] * wImag
-                    val oddImag = real[odd] * wImag + imag[odd] * wReal
-                    real[odd] = real[even] - oddReal
-                    imag[odd] = imag[even] - oddImag
-                    real[even] += oddReal
-                    imag[even] += oddImag
-                    val nextWReal = wReal * wLengthReal - wImag * wLengthImag
-                    wImag = wReal * wLengthImag + wImag * wLengthReal
-                    wReal = nextWReal
-                }
-                start += length
-            }
-            length = length shl 1
         }
     }
 
