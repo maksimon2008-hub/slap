@@ -659,7 +659,7 @@ private fun ProjectBrowser(onOpen: (String) -> Unit, onCreate: (String) -> Unit)
     pendingDelete?.let { project ->
         AlertDialog(onDismissRequest = { pendingDelete = null }, containerColor = Panel2,
             title = { Text("УДАЛИТЬ ПРОЕКТ?", color = RecordRed, fontWeight = FontWeight.Black) },
-            text = { Text("Ты точно уверен, что хочешь удалить «${project.name}»? Список дорожек и настройки проекта будут удалены. Это действие нельзя отменить. Исходные аудиофайлы пока останутся в хранилище приложения.", color = White, fontSize = 12.sp) },
+            text = { Text("Ты точно уверен, что хочешь удалить «${project.name}»? Дорожки, настройки и принадлежащие проекту аудиофайлы будут удалены, если они не используются другими проектами. Это действие нельзя отменить.", color = White, fontSize = 12.sp) },
             confirmButton = { TextButton(onClick = { ProjectLibrary.delete(context, project.id); pendingDelete = null; reload() }) { Text("ДА, УДАЛИТЬ", color = RecordRed) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("ОСТАВИТЬ", color = Lime) } })
     }
@@ -1081,12 +1081,13 @@ private fun ClipBlock(
             .border(if (selected) 2.dp else 1.dp, if (selected) Lime else color.copy(alpha = .68f), RoundedCornerShape(7.dp))
             .pointerInput(splitMode, clip.id, pxPerSecond) {
                 detectTapGestures(onTap = { offset ->
-                    if (splitMode) onSplitAt(clip.startMs + (offset.x / density.density / pxPerSecond * 1000f).toLong())
-                    else onTap()
+                    if (splitMode) {
+                        onTap()
+                        onSplitAt(clip.startMs + (offset.x / density.density / pxPerSecond * 1000f).toLong())
+                    } else onTap()
                 }, onDoubleTap = { onDoubleTap() })
             }
-            .combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap)
-            .draggable(
+                        .draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { delta -> if (clip.role == "VOCAL") dragPx += delta },
                 onDragStopped = {
