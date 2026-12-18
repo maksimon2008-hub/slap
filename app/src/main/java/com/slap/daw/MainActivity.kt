@@ -453,7 +453,7 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
             onDismiss = { showTempoDialog = false },
             onSave = {
                 tempo = it.coerceIn(40, 240)
-                VoiceProjectStore.save(context, tracks, tempo)
+                VoiceProjectStore.save(context, projectId, tracks, tempo)
                 showTempoDialog = false
             }
         )
