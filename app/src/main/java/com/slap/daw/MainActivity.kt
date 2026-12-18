@@ -126,11 +126,11 @@ fun SlapApp() {
                     status = "ОШИБКА ИМПОРТА / ФОРМАТ НЕ ПОДДЕРЖИВАЕТСЯ"
                 } else {
                     status = "ПОДГОТОВКА ВОЛНОВОЙ ФОРМЫ..."
-                    val analysis = withContext(Dispatchers.Default) { AudioAnalyzer.analyze(imported) }
+                    val analysis = withContext(Dispatchers.Default) { AudioWaveformAnalyzer.analyze(imported) }
                     val role = if (tracks.none { it.role == "BEAT" }) "BEAT" else "AUDIO"
                     val title = if (role == "BEAT") "БИТ / " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
-                        durationMs = analysis?.durationMs ?: AudioAnalyzer.durationMs(imported) ?: 0L,
+                        durationMs = analysis?.durationMs ?: AudioWaveformAnalyzer.durationMs(imported) ?: 0L,
                         waveform = analysis?.waveform ?: ""
                     )
                     tracks.add(track)
@@ -161,8 +161,8 @@ fun SlapApp() {
                 val latest = AudioRecorder.latestRecording(context)
                 if (latest != null && latest.absolutePath != takeBeforeRecording) {
                     status = "СТРОЮ ВОЛНОВУЮ ФОРМУ..."
-                    val analysis = withContext(Dispatchers.Default) { AudioAnalyzer.analyze(latest) }
-                    val duration = analysis?.durationMs ?: AudioAnalyzer.durationMs(latest) ?: (stoppedAt - takeStartMs)
+                    val analysis = withContext(Dispatchers.Default) { AudioWaveformAnalyzer.analyze(latest) }
+                    val duration = analysis?.durationMs ?: AudioWaveformAnalyzer.durationMs(latest) ?: (stoppedAt - takeStartMs)
                     val clipEnd = takeStartMs + duration.coerceAtLeast(1L)
                     val vocalLanes = tracks.filter { it.role == "VOCAL" }.groupBy { it.laneId }
                     val freeLane = vocalLanes.entries.firstOrNull { entry ->
@@ -982,7 +982,7 @@ private fun DeviceDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = if (selectedId == 0) "Автоматически (Android)" else {
-        devices.firstOrNull { it.id == selectedId }?.let(AudioRouteManager::deviceName) ?: "Устройство отключено"
+        devices.firstOrNull { it.id == selectedId }?.let { AudioRouteManager.deviceName(it) } ?: "Устройство отключено"
     }
     Box {
         Text(
