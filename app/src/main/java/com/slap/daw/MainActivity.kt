@@ -73,11 +73,16 @@ fun SlapApp() {
     LaunchedEffect(projectName, bpm, meter, keySignature) {
         ProjectPreferences.save(context, ProjectMetadata(projectName, bpm, meter, keySignature))
     }
-    LaunchedEffect(playing, recording) {
+    LaunchedEffect(playing, recording, bpm, meter) {
+        if (playing || recording) AudioEngine.startMetronome(bpm, meter)
+        else AudioEngine.stopMetronome()
         while (playing || recording) {
             delay(1000L)
             elapsedSeconds += 1
         }
+    }
+    DisposableEffect(Unit) {
+        onDispose { AudioEngine.stopAll() }
     }
 
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
@@ -721,6 +726,7 @@ private fun PianoRollView(keySignature: String, modifier: Modifier = Modifier) {
                                 .clickable {
                                     selectedNote = key
                                     selectedVelocityStep = col
+                                    AudioEngine.auditionNote(84 - row, 260)
                                     if (drawMode) {
                                         if (isNote) notes.remove(key) else notes.add(key)
                                     }
