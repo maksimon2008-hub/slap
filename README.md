@@ -2,16 +2,19 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Interactive interface 0.3.8
+## Current milestone: Audio foundation alpha 0.4.0
 
 - Adaptive landscape and portrait workspace layouts
-- Project, transport, arrangement, session and editor controls retain their state through orientation changes
+- Project settings are stored locally on the device; workspace editor state is retained while switching tabs and during configuration changes
 - Project settings include selectable tempo, time signature and musical key; those values are reflected in the project strip, transport and Piano Roll
 - Browser sample search with filtered results and preview / queue feedback
 - Expandable visual effects rack with additional effect slots
 - Arrangement timeline with selectable tracks and interactive Mute / Solo / Record-arm controls
 - Arrangement editor with an editable track list, clip creation, selection, duplication and deletion
 - Per-track Mute / Solo / Record-arm states and adjustable visual level
+- Audio output foundation using Android AudioTrack in stereo PCM at 48 kHz, with low-latency mode requested when supported
+- Audible metronome click on Play / Record, synchronized to BPM and time signature
+- Short synthesized note audition when tapping a Piano Roll key cell
 - Simulated transport clock and bar / beat display while Play or Record is active
 - Session matrix with selectable clips, scene launch states, add/delete clip controls
 - Piano Roll with a 12-pitch keyboard, 16-step note grid, Draw / Select modes, per-step velocity editing and adjustable snap display
@@ -23,7 +26,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Custom minimalist grey-and-white S launcher icon
 - Dark emerald retro-futurist visual system
 
-This milestone remains a visual prototype. The transport clock is simulated; there is no audio engine yet. Audio recording, sound playback, MIDI processing, effect processing and export are not implemented.
+This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Arrangement playback, microphone recording, clip audio playback, MIDI sequencing, instrument sound design, effect processing, sample import and export are not implemented yet.
 
 ## Build locally
 
