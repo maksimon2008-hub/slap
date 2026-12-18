@@ -2,7 +2,7 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio foundation alpha 0.4.4
+## Current milestone: Audio recording alpha 0.5.0
 
 - Adaptive landscape and portrait workspace layouts
 - Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
@@ -14,7 +14,9 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Arrangement editor with an editable track list, clip creation, selection, duplication and deletion
 - Per-track Mute / Solo / Record-arm states and adjustable visual level
 - Audio output foundation using Android AudioTrack in stereo PCM at 48 kHz, with low-latency mode requested when supported
-- Audible metronome click on Play / Record, synchronized to BPM and time signature
+- Audible metronome click on Play, synchronized to BPM and time signature
+- Microphone recording with runtime permission request, mono PCM capture at 48 kHz and WAV take finalization
+- Recorded WAV takes are stored in the app-private recordings folder and listed in Browser under User Imports
 - Meter-aware one-bar MIDI sequencing from Piano Roll, with per-step velocity, looped playback on Play and live pattern updates without restarting the playhead
 - Short synthesized note audition when tapping a Piano Roll key cell
 - Four built-in synth programs with live waveform, cutoff, resonance and output controls
@@ -30,7 +32,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Custom minimalist grey-and-white S launcher icon
 - Dark emerald retro-futurist visual system
 
-This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Multitrack arrangement playback, microphone recording, audio clip playback, MIDI recording, instrument sound design, effect processing, sample import and export are not implemented yet. The current MIDI sequencer plays the active Piano Roll pattern only.
+This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Multitrack arrangement playback, recording directly into a track, audio clip playback, MIDI recording, public-folder export and external sample import are not implemented yet. Recorded WAV takes are saved inside the app and visible in Browser; sample audition and insertion into Arrangement are still pending.
 
 ## Build locally
 
