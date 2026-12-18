@@ -69,13 +69,36 @@ fun SlapApp() {
     var keySignature by rememberSaveable { mutableStateOf(initialProject.keySignature) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
+    val midiNotes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
+        mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12")
+    }
+    val midiVelocities = rememberSaveable(saver = snapshotStateListSaver<Int>()) {
+        mutableStateListOf(92, 82, 105, 72, 96, 88, 76, 110, 64, 92, 80, 104, 70, 90, 78, 100)
+    }
 
     LaunchedEffect(projectName, bpm, meter, keySignature) {
         ProjectPreferences.save(context, ProjectMetadata(projectName, bpm, meter, keySignature))
     }
     LaunchedEffect(playing, recording, bpm, meter) {
-        if (playing || recording) AudioEngine.startMetronome(bpm, meter)
-        else AudioEngine.stopMetronome()
+        if (playing) {
+            val sequence = midiNotes.mapNotNull { encoded ->
+                val parts = encoded.split(":")
+                val row = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                val step = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+                if (row !in 0..11 || step !in 0..15) return@mapNotNull null
+                MidiSequenceNote(
+                    midiNote = 84 - row,
+                    step = step,
+                    velocity = midiVelocities.getOrElse(step) { 92 }
+                )
+            }
+            AudioEngine.startSequencer(sequence, bpm, meter)
+            AudioEngine.startMetronome(bpm, meter)
+        } else {
+            AudioEngine.stopSequencer()
+            if (recording) AudioEngine.startMetronome(bpm, meter)
+            else AudioEngine.stopMetronome()
+        }
         while (playing || recording) {
             delay(1000L)
             elapsedSeconds += 1
@@ -105,7 +128,7 @@ fun SlapApp() {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo(projectName, meter, keySignature)
                         screenStateHolder.SaveableStateProvider(page) {
-                            WorkspacePage(page, selectedTrack, keySignature, Modifier.weight(1f)) { selectedTrack = it }
+                            WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, Modifier.weight(1f)) { selectedTrack = it }
                         }
                     }
                 }
@@ -113,7 +136,7 @@ fun SlapApp() {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
                 ProjectInfo(projectName, meter, keySignature)
                 screenStateHolder.SaveableStateProvider(page) {
-                    WorkspacePage(page, selectedTrack, keySignature, Modifier.weight(1f)) { selectedTrack = it }
+                    WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, Modifier.weight(1f)) { selectedTrack = it }
                 }
             }
             Footer(wide)
@@ -139,13 +162,15 @@ private fun WorkspacePage(
     page: String,
     selectedTrack: Int,
     keySignature: String,
+    notes: SnapshotStateList<String>,
+    velocities: SnapshotStateList<Int>,
     modifier: Modifier = Modifier,
     onTrackSelect: (Int) -> Unit
 ) {
     when (page) {
         "ARRANGEMENT" -> ArrangementView(selectedTrack, modifier) { onTrackSelect(it) }
         "SESSION" -> SessionView(modifier)
-        "PIANO ROLL" -> PianoRollView(keySignature, modifier)
+        "PIANO ROLL" -> PianoRollView(keySignature, notes, velocities, modifier)
         "MIXER" -> MixerView(modifier)
         "INSTRUMENTS" -> InstrumentsView(modifier)
         "EFFECTS" -> EffectsView(modifier)
@@ -657,15 +682,14 @@ private fun SessionView(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PianoRollView(keySignature: String, modifier: Modifier = Modifier) {
+private fun PianoRollView(
+    keySignature: String,
+    notes: SnapshotStateList<String>,
+    velocities: SnapshotStateList<Int>,
+    modifier: Modifier = Modifier
+) {
     val pitchNames = listOf("C6", "B5", "A#5", "A5", "G#5", "G5", "F#5", "F5", "E5", "D#5", "D5", "C#5")
     val blackKeys = setOf(1, 2, 4, 6, 7, 9, 10)
-    val notes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
-        mutableStateListOf("2:1", "2:2", "2:3", "5:5", "5:6", "8:10", "8:11", "8:12")
-    }
-    val velocities = rememberSaveable(saver = snapshotStateListSaver<Int>()) {
-        mutableStateListOf(92, 82, 105, 72, 96, 88, 76, 110, 64, 92, 80, 104, 70, 90, 78, 100)
-    }
     var selectedNote by rememberSaveable { mutableStateOf("2:1") }
     var selectedVelocityStep by rememberSaveable { mutableIntStateOf(0) }
     var drawMode by rememberSaveable { mutableStateOf(true) }
