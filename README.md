@@ -19,7 +19,7 @@ SLAP is a tablet-first Android recording studio focused on recording vocals over
 
 ## Audio and analysis notes
 
-Playback uses Android MediaPlayer for broad format support. All prepared tracks are started together, but timing is best-effort MediaPlayer synchronization rather than a sample-accurate professional multitrack engine. Use wired or low-latency headphones while recording vocals to reduce backing-track bleed and monitoring delay.
+Playback uses Android MediaPlayer for broad format support. All prepared tracks are started together, but timing is best-effort MediaPlayer synchronization rather than a sample-accurate professional multitrack engine. Use wired or low-latency headphones while recording vocals to reduce backing-track bleed and monitoring delay. The 0.7.0 workflow still requires physical verification on the target Xiaomi Pad 8; GitHub Actions only confirms that the Android project compiles.
 
 The analyzer uses the audio decoders available on the device and examines up to 75 seconds for BPM and key estimation. Results are estimates, not guaranteed musical truth; half-time / double-time BPM interpretations and ambiguous tonal material can affect the result. Full file duration is read separately for timeline sizing where Android exposes the metadata.
 
