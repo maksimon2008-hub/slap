@@ -233,6 +233,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                     val title = if (role == "BEAT") "БИТ / " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
                         durationMs = analysis?.durationMs ?: AudioWaveformAnalyzer.durationMs(imported) ?: 0L,
+                        sourceDurationMs = analysis?.durationMs ?: AudioWaveformAnalyzer.durationMs(imported) ?: 0L,
                         waveform = analysis?.waveform ?: ""
                     )
                     tracks.add(track)
@@ -294,6 +295,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                         "ВОКАЛ " + laneNumber.toString().padStart(2, '0')
                     ).copy(
                         durationMs = duration,
+                        sourceDurationMs = duration,
                         waveform = analysis?.waveform ?: "",
                         startMs = takeStartMs,
                         laneId = laneId
@@ -613,7 +615,8 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 onTrimRight = { clip, delta ->
                     if (!playing && !recording) {
                         val index = tracks.indexOfFirst { it.id == clip.id }
-                        val newDuration = (clip.durationMs + delta).coerceIn(100L, clip.durationMs)
+                        val maxDuration = (clip.sourceDurationMs.coerceAtLeast(clip.durationMs + clip.sourceOffsetMs) - clip.sourceOffsetMs).coerceAtLeast(100L)
+                        val newDuration = (clip.durationMs + delta).coerceIn(100L, maxDuration)
                         if (index >= 0) tracks[index] = clip.copy(durationMs = newDuration)
                     }
                 },
@@ -1304,7 +1307,7 @@ private fun ClipBlock(
             Text(clip.title, color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Canvas(Modifier.fillMaxWidth().weight(1f)) {
                 drawLine(color.copy(alpha = .22f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
-                val peaks = clip.peaks()
+                val peaks = clip.visiblePeaks()
                 if (peaks.isNotEmpty()) {
                     val cell = size.width / peaks.size
                     peaks.forEachIndexed { index, peak ->
