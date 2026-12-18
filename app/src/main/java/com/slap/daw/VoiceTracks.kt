@@ -22,7 +22,8 @@ data class VoiceTrack(
     val volume: Float = 1f,
     val muted: Boolean = false,
     val startMs: Long = 0L,
-    val laneId: String = id
+    val laneId: String = id,
+    val sourceOffsetMs: Long = 0L
 ) {
     fun peaks(): List<Float> = waveform.split(",")
         .mapNotNull { it.toFloatOrNull() }
@@ -62,7 +63,8 @@ object VoiceProjectStore {
                 if (track.muted) "1" else "0",
                 track.waveform,
                 track.startMs.coerceAtLeast(0L).toString(),
-                track.laneId
+                track.laneId,
+                track.sourceOffsetMs.coerceAtLeast(0L).toString()
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
@@ -82,7 +84,7 @@ object VoiceProjectStore {
     private fun decode(line: String): VoiceTrack? {
         return try {
             val parts = line.split("|")
-            if (parts.size != 8 && parts.size != 10) return null
+            if (parts.size != 8 && parts.size != 10 && parts.size != 11) return null
             val values = parts.map { String(decoder.decode(it), Charsets.UTF_8) }
             val id = values[0]
             VoiceTrack(
@@ -95,7 +97,8 @@ object VoiceProjectStore {
                 muted = values[6] == "1",
                 waveform = values[7],
                 startMs = if (values.size == 10) (values[8].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
-                laneId = if (values.size == 10) values[9] else id
+                laneId = if (values.size >= 10) values[9] else id,
+                sourceOffsetMs = if (values.size >= 11) (values[10].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L
             )
         } catch (_: Exception) {
             null
@@ -104,7 +107,16 @@ object VoiceProjectStore {
 }
 
 
-data class SlapProject(val id: String, val name: String, val updatedAt: Long, val trackCount: Int, val tempo: Int)
+data class SlapProject(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val totalWorkMs: Long,
+    val trackCount: Int,
+    val tempo: Int,
+    val audioDurationMs: Long
+)
 
 object ProjectLibrary {
     private const val DIRECTORY = "slap_projects"
@@ -113,19 +125,29 @@ object ProjectLibrary {
     private fun root(context: Context) = File(context.filesDir, DIRECTORY).apply { mkdirs() }
     private fun dir(context: Context, id: String) = File(root(context), id)
     private fun metaFile(context: Context, id: String) = File(dir(context, id), "project.meta")
+
     fun list(context: Context): List<SlapProject> {
         migrateLegacyProject(context)
-        return root(context).listFiles()
-        ?.filter { it.isDirectory }?.mapNotNull { folder ->
+        return root(context).listFiles()?.filter { it.isDirectory }?.mapNotNull { folder ->
             try {
                 val lines = File(folder, "project.meta").readLines(Charsets.UTF_8)
                 if (lines.size < 3) return@mapNotNull null
-                SlapProject(folder.name, String(decoder.decode(lines[0]), Charsets.UTF_8),
-                    lines[1].toLongOrNull() ?: folder.lastModified(), lines[2].toIntOrNull() ?: 0,
-                    lines.getOrNull(3)?.toIntOrNull()?.coerceIn(40, 240) ?: 120)
+                val updated = lines.getOrNull(1)?.toLongOrNull() ?: folder.lastModified()
+                SlapProject(
+                    id = folder.name,
+                    name = String(decoder.decode(lines[0]), Charsets.UTF_8),
+                    createdAt = lines.getOrNull(4)?.toLongOrNull() ?: updated,
+                    updatedAt = updated,
+                    totalWorkMs = lines.getOrNull(5)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+                    trackCount = lines[2].toIntOrNull() ?: 0,
+                    tempo = lines.getOrNull(3)?.toIntOrNull()?.coerceIn(40, 240) ?: 120,
+                    audioDurationMs = lines.getOrNull(6)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                )
             } catch (_: Exception) { null }
         }?.sortedByDescending { it.updatedAt } ?: emptyList()
     }
+
+    fun get(context: Context, id: String): SlapProject? = list(context).firstOrNull { it.id == id }
 
     private fun migrateLegacyProject(context: Context) {
         if (root(context).listFiles()?.any { it.isDirectory } == true) return
@@ -134,7 +156,9 @@ object ProjectLibrary {
         val id = UUID.randomUUID().toString()
         if (!dir(context, id).mkdirs()) return
         val tempo = legacy.getInt("tempo", 120).coerceIn(40, 240)
-        writeMeta(context, SlapProject(id, "Мой первый проект", System.currentTimeMillis(), oldTracks.split("\n").size, tempo))
+        val now = System.currentTimeMillis()
+        val count = oldTracks.split("\\n").count { it.isNotBlank() }
+        writeMeta(context, SlapProject(id, "Мой первый проект", now, now, 0L, count, tempo, 0L))
         context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit()
             .putString("tracks", oldTracks).putInt("tempo", tempo).commit()
     }
@@ -144,36 +168,55 @@ object ProjectLibrary {
         if (clean.isBlank()) return null
         val id = UUID.randomUUID().toString()
         if (!dir(context, id).mkdirs()) return null
-        val project = SlapProject(id, clean, System.currentTimeMillis(), 0, 120)
+        val now = System.currentTimeMillis()
+        val project = SlapProject(id, clean, now, now, 0L, 0, 120, 0L)
         writeMeta(context, project)
         VoiceProjectStore.save(context, id, emptyList(), 120)
         return project
     }
+
+    fun addWorkTime(context: Context, id: String, deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        val old = get(context, id) ?: return
+        writeMeta(context, old.copy(totalWorkMs = old.totalWorkMs + deltaMs, updatedAt = System.currentTimeMillis()))
+    }
+
     fun delete(context: Context, id: String): Boolean {
         if (id.isBlank() || !dir(context, id).isDirectory) return false
         val ownedTracks = VoiceProjectStore.load(context, id)
         val otherPaths = list(context).filter { it.id != id }
             .flatMap { VoiceProjectStore.load(context, it.id) }.map { it.path }.toSet()
         ownedTracks.map { it.path }.filter { it !in otherPaths }.forEach { path ->
-            try {
-                File(path).delete()
-                File(path + ".pre-normalize").delete()
-            } catch (_: Exception) { }
+            try { File(path).delete(); File(path + ".pre-normalize").delete() } catch (_: Exception) { }
         }
         context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit().clear().commit()
         return dir(context, id).deleteRecursively()
     }
+
     fun update(context: Context, id: String, tracks: List<VoiceTrack>, tempo: Int) {
         if (!dir(context, id).isDirectory) return
-        val old = list(context).firstOrNull { it.id == id }
-        writeMeta(context, SlapProject(id, old?.name ?: "Без названия", System.currentTimeMillis(), tracks.size, tempo.coerceIn(40,240)))
+        val old = get(context, id)
+        val now = System.currentTimeMillis()
+        writeMeta(context, SlapProject(
+            id, old?.name ?: "Без названия", old?.createdAt ?: now, now,
+            old?.totalWorkMs ?: 0L, tracks.size, tempo.coerceIn(40, 240),
+            tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
+        ))
     }
+
     private fun writeMeta(context: Context, p: SlapProject) {
-        val file = metaFile(context,p.id); file.parentFile?.mkdirs()
-        file.writeText(encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8))+"\n"+p.updatedAt+"\n"+p.trackCount+"\n"+p.tempo,Charsets.UTF_8)
+        val file = metaFile(context, p.id)
+        file.parentFile?.mkdirs()
+        file.writeText(
+            encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8)) + "\\n" +
+                p.updatedAt + "\\n" + p.trackCount + "\\n" + p.tempo + "\\n" +
+                p.createdAt + "\\n" + p.totalWorkMs + "\\n" + p.audioDurationMs,
+            Charsets.UTF_8
+        )
     }
 }
-\n/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
+
+/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
 object AudioRouteManager {
     private const val PREFS = "slap_audio_routes"
     private const val INPUT_ID = "input_device_id"
@@ -260,6 +303,7 @@ object VoiceSessionPlayer {
     private val players = linkedMapOf<String, MediaPlayer>()
     private val pendingPlayers = mutableListOf<MediaPlayer>()
     private val scheduledStarts = mutableListOf<Runnable>()
+    private val trackStartPositions = mutableMapOf<String, Long>()
     private var generation = 0
     @Volatile private var playing = false
     @Volatile private var startedAtMs = 0L
@@ -294,7 +338,11 @@ object VoiceSessionPlayer {
         }
 
         val candidates = active.associate { it.id to MediaPlayer() }
-        synchronized(lock) { pendingPlayers.addAll(candidates.values) }
+        synchronized(lock) {
+            pendingPlayers.addAll(candidates.values)
+            trackStartPositions.clear()
+            active.forEach { trackStartPositions[it.id] = track.startMs }
+        }
         var preparedCount = 0
         var failed = false
         var preparationFinished = false
@@ -324,7 +372,7 @@ object VoiceSessionPlayer {
                         val outputDevice = AudioRouteManager.selectedOutput(context)
                         active.forEach { track ->
                             val player = candidates.getValue(track.id)
-                            val localPosition = (startPositionMs - track.startMs).coerceAtLeast(0L)
+                            val localPosition = (startPositionMs - track.startMs + track.sourceOffsetMs).coerceAtLeast(0L)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 player.setPreferredDevice(outputDevice)
                             }
@@ -384,6 +432,37 @@ object VoiceSessionPlayer {
 
     private fun tokenValue(): Int = generation
 
+    fun seekToPosition(positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        synchronized(lock) {
+            if (!playing) { sessionStartPositionMs = target; return }
+            scheduledStarts.forEach(handler::removeCallbacks)
+            scheduledStarts.clear()
+            sessionStartPositionMs = target
+            startedAtMs = SystemClock.elapsedRealtime()
+            players.forEach { (id, player) ->
+                val trackStart = trackStartPositions[id] ?: 0L
+                try {
+                    if (target >= trackStart) {
+                        val local = target - trackStart
+                        player.seekTo(local.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                        if (!player.isPlaying) player.start()
+                    } else {
+                        if (player.isPlaying) player.pause()
+                        player.seekTo(0)
+                        val task = Runnable {
+                            synchronized(lock) {
+                                if (playing && players[id] === player) try { player.start() } catch (_: Exception) { }
+                            }
+                        }
+                        scheduledStarts.add(task)
+                        handler.postDelayed(task, trackStart - target)
+                    }
+                } catch (_: Exception) { }
+            }
+        }
+    }
+
     fun setTrackVolume(id: String, volume: Float, muted: Boolean) {
         synchronized(lock) {
             val gain = if (muted) 0f else volume.coerceIn(0f, 1f)
@@ -410,6 +489,7 @@ object VoiceSessionPlayer {
             scheduledStarts.forEach(handler::removeCallbacks)
             scheduledStarts.clear()
             val copy = (players.values + pendingPlayers).distinct()
+            trackStartPositions.clear()
             players.clear()
             pendingPlayers.clear()
             copy
