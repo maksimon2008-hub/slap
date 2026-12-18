@@ -34,7 +34,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Custom minimalist grey-and-white S launcher icon
 - Dark emerald retro-futurist visual system
 
-This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Multitrack arrangement playback, recording directly into a track, audio clip playback, MIDI recording, turning imported audio into synchronized Arrangement clips and multitrack audio playback are not implemented yet. Imported and recorded audio remains in the Browser library until clip placement is built. Recorded WAV takes are saved inside the app and visible in Browser; sample audition and insertion into Arrangement are still pending.
+This is an early audio alpha, not a complete DAW engine. AudioTrack renders the metronome, a looped 16-step MIDI pattern, built-in synth programs and the current DSP effect chain. Microphone takes are captured as 48 kHz mono WAV files. Recorded and imported audio is stored locally, can be previewed in Browser through Android MediaPlayer, and can be exported through the system Save dialog. Imported media is not yet scheduled as Arrangement clips or mixed with the MIDI sequencer. Multitrack arrangement playback, synchronized audio clip placement and MIDI recording are still pending.
 
 ## Build locally
 
