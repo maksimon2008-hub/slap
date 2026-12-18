@@ -120,23 +120,6 @@ private val VocalColor = Color(0xFF72C6D9)
 private val ImportColor = Color(0xFFB59BE8)
 private const val KEY_BPM_URL = "https://vocalremover.org/key-bpm-finder"
 
-private fun applyLauncherIcon(context: android.content.Context, themeId: String) {
-    val packageManager = context.packageManager
-    val aliases = mapOf(
-        "default" to "com.slap.daw.IconDefault",
-        "solar" to "com.slap.daw.IconSolar",
-        "neptune" to "com.slap.daw.IconNeptune",
-        "lunar" to "com.slap.daw.IconLunar",
-        "breeze" to "com.slap.daw.IconBreeze"
-    )
-    aliases.forEach { (id, className) ->
-        val component = android.content.ComponentName(context, className)
-        val state = if (id == themeId) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        packageManager.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
-    }
-}
-
 private fun applySlapTheme(id: String) {
     val theme = slapThemes.firstOrNull { it.id == id } ?: slapThemes.first()
     Bg = theme.bg
@@ -150,13 +133,6 @@ private fun applySlapTheme(id: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    override fun onStop() {
-        super.onStop()
-        // Update launcher aliases only after the app leaves foreground.
-        val prefs = getSharedPreferences("slap_app_settings", android.content.Context.MODE_PRIVATE)
-        applyLauncherIcon(this, prefs.getString("theme", "default") ?: "default")
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(8, 13, 10)
@@ -641,6 +617,9 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 cursorMs = cursorMs,
                 playheadMs = playheadMs,
                 selectedClipId = selectedClipId,
+                recording = recording,
+                livePeaks = livePeaks,
+                takeStartMs = takeStartMs,
                 onCursorChange = { moveCursorTo(it) },
                 onGainPointChange = { clip, db ->
                     val index = tracks.indexOfFirst { it.id == clip.id }
@@ -695,7 +674,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 onImport = { if (!busy && !playing && !recording) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SLAP  /  VOICE RECORDING STUDIO  0.9.2", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("SLAP  /  VOICE STUDIO  0.9.7", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
                 Spacer(Modifier.weight(1f))
                 Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
@@ -1008,6 +987,9 @@ private fun ArrangementTimeline(
     cursorMs: Long,
     playheadMs: Long,
     selectedClipId: String?,
+    recording: Boolean,
+    livePeaks: List<Float>,
+    takeStartMs: Long,
     onCursorChange: (Long) -> Unit,
     onGainPointChange: (VoiceTrack, Float) -> Unit,
     splitMode: Boolean,
@@ -1024,6 +1006,7 @@ private fun ArrangementTimeline(
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
+    val zoomScope = rememberCoroutineScope()
     val basePxPerSecond = 42f * zoom
     val maxEnd = tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
     val timelineMs = maxOf(60_000L, maxEnd + 30_000L, cursorMs + 30_000L)
@@ -1088,7 +1071,11 @@ private fun ArrangementTimeline(
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     val x = playheadMs / 1000f * basePxPerSecond * density.density
-                    drawLine(Lime, Offset(x, 0f), Offset(x, size.height), 2f)
+                    drawLine(Lime.copy(alpha = .8f), Offset(x, 0f), Offset(x, size.height), 2f)
+                    val cursorX = cursorMs / 1000f * basePxPerSecond * density.density
+                    drawLine(Color.Black.copy(alpha = .95f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
+                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
                 }
                 Box(
                     Modifier.offset { IntOffset((cursorMs / 1000f * basePxPerSecond * density.density).roundToInt() - 7, 0) }
@@ -1147,6 +1134,79 @@ private fun ArrangementTimeline(
                         onToggleMute = { onToggleMute(lane) },
                         onDelete = onDelete
                     )
+                }
+                if (recording) {
+                    LiveRecordingLane(
+                        timelineWidth = widthDp,
+                        pxPerSecond = basePxPerSecond,
+                        tempo = tempo,
+                        scrollState = scroll,
+                        takeStartMs = takeStartMs,
+                        peaks = livePeaks
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveRecordingLane(
+    timelineWidth: Dp,
+    pxPerSecond: Float,
+    tempo: Int,
+    scrollState: androidx.compose.foundation.ScrollState,
+    takeStartMs: Long,
+    peaks: List<Float>
+) {
+    val density = LocalDensity.current
+    Row(
+        Modifier.fillMaxWidth().height(83.dp).clip(RoundedCornerShape(9.dp))
+            .background(VocalColor.copy(alpha = .055f))
+            .border(1.dp, RecordRed.copy(alpha = .58f), RoundedCornerShape(9.dp)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            Modifier.width(142.dp).fillMaxHeight().padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("● ВОКАЛ · REC", color = RecordRed, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Text("LIVE TAKE", color = VocalColor, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text("ЗАПИСЫВАЕТСЯ", color = Muted, fontSize = 6.sp)
+        }
+        Box(
+            Modifier.weight(1f).fillMaxHeight().horizontalScroll(scrollState),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(Modifier.width(timelineWidth).fillMaxHeight()) {
+                val measureMs = 240_000.0 / tempo.toDouble()
+                val measurePx = (measureMs / 1000.0 * pxPerSecond * density.density).toFloat()
+                var gx = 0f
+                var measure = 0
+                while (gx <= size.width) {
+                    drawLine(
+                        if (measure % 4 == 0) Line.copy(alpha = .75f) else Line.copy(alpha = .3f),
+                        Offset(gx, 0f), Offset(gx, size.height),
+                        if (measure % 4 == 0) 1.3f else .7f
+                    )
+                    gx += measurePx
+                    measure++
+                }
+                val startX = takeStartMs / 1000f * pxPerSecond * density.density
+                val chunkMs = 85.3f
+                val cell = chunkMs / 1000f * pxPerSecond * density.density
+                if (peaks.isNotEmpty()) {
+                    val visibleCount = minOf(peaks.size, 6000)
+                    peaks.take(visibleCount).forEachIndexed { index, peak ->
+                        val x = startX + index * cell + cell / 2f
+                        if (x >= 0f && x <= size.width) {
+                            val h = (peak.coerceIn(0f, 1f) * size.height * .76f).coerceAtLeast(2f)
+                            drawLine(VocalColor.copy(alpha = .20f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), cell.coerceAtLeast(2f) * 1.8f, StrokeCap.Round)
+                            drawLine(VocalColor.copy(alpha = .68f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), cell.coerceAtLeast(1.5f) * .68f, StrokeCap.Round)
+                        }
+                    }
+                    val endX = startX + visibleCount * cell
+                    drawLine(RecordRed, Offset(endX, 3f), Offset(endX, size.height - 3f), 1.8f)
                 }
             }
         }
@@ -1223,7 +1283,7 @@ private fun VoiceLane(
                 .pointerInput(zoom) {
                     detectTransformGestures { centroid, _, zoomChange, _ ->
                         if (zoomChange != 1f) {
-                            val nextZoom = (zoom * zoomChange.pow(2.0f)).coerceIn(.25f, 8f)
+                            val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 16f)
                             if (kotlin.math.abs(nextZoom - zoom) > .0005f) {
                                 val ratio = nextZoom / zoom
                                 val target = ((scrollState.value + centroid.x) * ratio - centroid.x).roundToInt()
@@ -1263,7 +1323,11 @@ private fun VoiceLane(
                         measure++
                     }
                     val playX = playheadMs / 1000f * pxPerSecond * density.density
-                    drawLine(Lime, Offset(playX, 0f), Offset(playX, size.height), 2f)
+                    drawLine(Lime.copy(alpha = .78f), Offset(playX, 0f), Offset(playX, size.height), 2f)
+                    val cursorX = cursorMs / 1000f * pxPerSecond * density.density
+                    drawLine(Color.Black.copy(alpha = .95f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
+                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
                 }
                 clips.forEach { clip ->
                     ClipBlock(
@@ -1350,15 +1414,26 @@ private fun ClipBlock(
                 drawLine(color.copy(alpha = .22f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
                 val peaks = clip.visiblePeaks()
                 if (peaks.isNotEmpty()) {
-                    val cell = size.width / peaks.size
-                    peaks.forEachIndexed { index, peak ->
-                        val h = max(2f, peak * size.height * .88f)
+                    val bins = minOf(peaks.size, (size.width / 2.2f).roundToInt().coerceAtLeast(1))
+                    val cell = size.width / bins
+                    repeat(bins) { index ->
+                        val from = (index.toLong() * peaks.size / bins).toInt()
+                        val to = (((index + 1L) * peaks.size / bins).toInt()).coerceAtLeast(from + 1).coerceAtMost(peaks.size)
+                        val peak = peaks.subList(from, to).maxOrNull() ?: 0f
+                        val h = max(2f, peak * size.height * .90f)
                         val x = index * cell + cell / 2f
                         drawLine(
-                            color = color.copy(alpha = if (clip.muted) .22f else .94f),
+                            color = color.copy(alpha = if (clip.muted) .10f else .20f),
                             start = Offset(x, (size.height - h) / 2f),
                             end = Offset(x, (size.height + h) / 2f),
-                            strokeWidth = max(1.7f, cell * .62f),
+                            strokeWidth = max(3.2f, cell * 1.35f),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = color.copy(alpha = if (clip.muted) .30f else .96f),
+                            start = Offset(x, (size.height - h) / 2f),
+                            end = Offset(x, (size.height + h) / 2f),
+                            strokeWidth = max(1.3f, minOf(3.6f, cell * .68f)),
                             cap = StrokeCap.Round
                         )
                     }
