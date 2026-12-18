@@ -1120,8 +1120,8 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
             val exported = try {
                 val output = context.contentResolver.openOutputStream(uri)
                     ?: throw IllegalStateException("Cannot open destination")
-                source.inputStream().use { input ->
-                    output.use { destination -> input.copyTo(destination) }
+                output.use { destination ->
+                    source.inputStream().use { input -> input.copyTo(destination) }
                 }
                 true
             } catch (_: Exception) {
