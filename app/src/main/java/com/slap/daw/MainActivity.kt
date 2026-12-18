@@ -1,8 +1,12 @@
 package com.slap.daw
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +87,19 @@ fun SlapApp() {
     var keySignature by rememberSaveable { mutableStateOf(initialProject.keySignature) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
+    var recordingStatus by rememberSaveable { mutableStateOf("MIC READY") }
+    val microphonePermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            playing = false
+            recording = true
+            recordingStatus = "MIC STARTING"
+        } else {
+            recording = false
+            recordingStatus = "MIC PERMISSION DENIED"
+        }
+    }
     val midiNotes = rememberSaveable(saver = snapshotStateListSaver<String>()) {
         initialProject.midiNotes.toMutableStateList()
     }
@@ -110,11 +127,33 @@ fun SlapApp() {
             elapsedSeconds += 1
         }
     }
+    LaunchedEffect(recording) {
+        if (recording) {
+            val started = AudioRecorder.start(context)
+            if (started) {
+                recordingStatus = "REC  /  48 KHZ MONO"
+            } else {
+                recording = false
+                recordingStatus = "MIC START FAILED"
+            }
+        } else if (AudioRecorder.isFinalizing) {
+            AudioRecorder.stop()
+            while (AudioRecorder.isFinalizing) delay(100L)
+            recordingStatus = if (AudioRecorder.latestRecording(context) != null) {
+                "TAKE SAVED  /  WAV"
+            } else {
+                "NO AUDIO CAPTURED"
+            }
+        }
+    }
     LaunchedEffect(midiNotes.toList(), midiVelocities.toList()) {
         if (playing) AudioEngine.updateSequence(buildMidiSequence(midiNotes, midiVelocities))
     }
     DisposableEffect(Unit) {
-        onDispose { AudioEngine.stopAll() }
+        onDispose {
+            AudioEngine.stopAll()
+            AudioRecorder.stop()
+        }
     }
 
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
@@ -123,11 +162,42 @@ fun SlapApp() {
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide, projectName) { showSettings = true }
             Transport(
-                playing, recording,
-                { playing = !playing; if (playing) recording = false },
-                { recording = !recording; if (recording) playing = false },
-                { playing = false; recording = false; elapsedSeconds = 0 },
-                { playing = false; recording = false },
+                playing, recording, recordingStatus,
+                {
+                    if (playing) {
+                        playing = false
+                    } else {
+                        if (recording) {
+                            AudioRecorder.stop()
+                            recording = false
+                        }
+                        playing = true
+                    }
+                },
+                {
+                    if (recording) {
+                        AudioRecorder.stop()
+                        recording = false
+                    } else if (AudioRecorder.isFinalizing) {
+                        recordingStatus = "FINALIZING TAKE"
+                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        playing = false
+                        recording = true
+                    } else {
+                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                {
+                    AudioRecorder.stop()
+                    playing = false
+                    recording = false
+                    elapsedSeconds = 0
+                },
+                {
+                    AudioRecorder.stop()
+                    playing = false
+                    recording = false
+                },
                 bpm, meter, keySignature, elapsedSeconds, wide
             ) { showSettings = true }
 
@@ -327,7 +397,7 @@ private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean, onSettings: () -> Unit) {
+private fun Transport(playing: Boolean, recording: Boolean, recordingStatus: String, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TransportButton("●", "REC", recording, Red, onRecord)
         TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
@@ -350,8 +420,10 @@ private fun Transport(playing: Boolean, recording: Boolean, onPlay: () -> Unit, 
             Text(hours + ":" + minutes + ":" + seconds, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text("BAR " + bar.toString().padStart(2, '0') + " : BEAT " + beat.toString().padStart(2, '0'),
                 color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-            Text(if (playing || recording) "48 KHZ STEREO  /  CLICK ON" else "48 KHZ STEREO  /  READY",
-                color = if (playing || recording) Green else Muted, fontSize = 6.sp, letterSpacing = .5.sp)
+            Text(recordingStatus,
+                color = if (recording || recordingStatus.startsWith("TAKE SAVED")) Green else Muted,
+                fontSize = 6.sp, letterSpacing = .5.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(1f))
         Metric("BPM", bpm.toString())
@@ -1013,6 +1085,8 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun BrowserView(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val recordings = AudioRecorder.listRecordings(context)
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -1023,7 +1097,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
         1 -> listOf("VOCAL_AH_01.wav", "BREATH_FX_03.wav", "CHOP_HIGH_02.wav", "ADLIB_TEXTURE.wav")
         2 -> listOf("ACID_LINE_124.wav", "DARK_PLUCK_08.wav", "ARP_MINOR_02.wav", "KEYS_LOOP_04.wav")
         3 -> listOf("ROOM_TONE.wav", "TAPE_HISS.wav", "NIGHT_WIND.wav", "REVERSE_WASH.wav")
-        else -> listOf("NO USER FILES", "IMPORT AUDIO TO START")
+        else -> recordings.map { it.name }.ifEmpty { listOf("NO RECORDINGS", "RECORD A TAKE") }
     }
     val assets = sourceAssets.filter { it.contains(query, ignoreCase = true) }
 
@@ -1062,7 +1136,9 @@ private fun BrowserView(modifier: Modifier = Modifier) {
                             selected = index
                             selectedAsset = ""
                             query = ""
-                            browserMessage = category + " SELECTED"
+                            browserMessage = if (index == 4) {
+                                if (recordings.isEmpty()) "NO RECORDED TAKES YET" else recordings.size.toString() + " WAV TAKE(S)"
+                            } else category + " SELECTED"
                         }.padding(horizontal = 7.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FolderOpen, null, tint = if (selected == index) Green else Muted, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1089,7 +1165,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(asset, color = White, fontSize = 7.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text(if (selected == 4) "LOCAL FILE" else "WAV  /  44.1 KHZ", color = Muted, fontSize = 6.sp)
+                                Text(if (selected == 4) "WAV  /  48 KHZ  /  MONO" else "SAMPLE LIBRARY  /  PREVIEW PENDING", color = Muted, fontSize = 6.sp)
                             }
                             Text(if (selectedAsset == asset) "✓" else "＋", color = Green, fontSize = 10.sp)
                         }
@@ -1101,11 +1177,11 @@ private fun BrowserView(modifier: Modifier = Modifier) {
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text("PREVIEW", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .12f))
-                            .clickable { browserMessage = "PREVIEW READY  /  " + selectedAsset }
+                            .clickable { browserMessage = if (selected == 4) "TAKE PLAYBACK NOT CONNECTED YET" else "SAMPLE PREVIEW NOT CONNECTED YET" }
                             .padding(horizontal = 10.dp, vertical = 7.dp))
                     Text("ADD TO TRACK", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
-                            .clickable { browserMessage = "QUEUED  /  " + selectedAsset }
+                            .clickable { browserMessage = "CLIP IMPORT NOT CONNECTED YET" }
                             .padding(horizontal = 10.dp, vertical = 7.dp))
                 }
             }
