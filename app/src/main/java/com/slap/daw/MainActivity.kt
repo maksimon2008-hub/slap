@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material.icons.Icons
@@ -107,6 +108,23 @@ private val VocalColor = Color(0xFF72C6D9)
 private val ImportColor = Color(0xFFB59BE8)
 private const val KEY_BPM_URL = "https://vocalremover.org/key-bpm-finder"
 
+private fun applyLauncherIcon(context: android.content.Context, themeId: String) {
+    val packageManager = context.packageManager
+    val aliases = mapOf(
+        "default" to "com.slap.daw.IconDefault",
+        "solar" to "com.slap.daw.IconSolar",
+        "neptune" to "com.slap.daw.IconNeptune",
+        "lunar" to "com.slap.daw.IconLunar",
+        "breeze" to "com.slap.daw.IconBreeze"
+    )
+    aliases.forEach { (id, className) ->
+        val component = android.content.ComponentName(context, className)
+        val state = if (id == themeId) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        packageManager.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+}
+
 private fun applySlapTheme(id: String) {
     val theme = slapThemes.firstOrNull { it.id == id } ?: slapThemes.first()
     Bg = theme.bg
@@ -152,7 +170,7 @@ fun SlapApp() {
         StudioScreen(
             projectId = activeProjectId!!,
             themeId = selectedTheme,
-            onThemeChange = { id -> selectedTheme = id; appPrefs.edit().putString("theme", id).apply() },
+            onThemeChange = { id -> selectedTheme = id; appPrefs.edit().putString("theme", id).apply(); applyLauncherIcon(context, id) },
             onExitProject = { activeProjectId = null }
         )
     }
@@ -483,22 +501,16 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(Panel).border(1.dp, Line, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("МАСШТАБ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(10.dp))
-                TextButton(onClick = { zoom = (zoom / 1.25f).coerceAtLeast(.4f) }) { Text("−", color = Lime, fontSize = 18.sp) }
+                Text("PINCH ZOOM", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(9.dp))
+                Text("РАЗВЕДИ / СВЕДИ ДВА ПАЛЬЦА", color = Muted, fontSize = 8.sp)
+                Spacer(Modifier.weight(1f))
                 Text((zoom * 100).roundToInt().toString() + "%", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { zoom = (zoom * 1.25f).coerceAtMost(5f) }) { Text("+", color = Lime, fontSize = 18.sp) }
-                Slider(
-                    value = zoom,
-                    onValueChange = { zoom = it },
-                    valueRange = .4f..5f,
-                    modifier = Modifier.widthIn(min = 90.dp, max = 220.dp).weight(1f),
-                    colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
-                )
-                Text("СЕТКА  1/16", color = Muted, fontSize = 7.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("СЕТКА 1/16", color = Muted, fontSize = 7.sp)
             }
             if (recording) RecordingMonitor(livePeaks, liveInputPeak, playheadMs)
             ArrangementTimeline(
@@ -506,6 +518,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 tracks = tracks,
                 tempo = tempo,
                 zoom = zoom,
+                onZoomChange = { zoom = it },
                 cursorMs = cursorMs,
                 playheadMs = playheadMs,
                 selectedClipId = selectedClipId,
@@ -866,6 +879,7 @@ private fun ArrangementTimeline(
     tracks: SnapshotStateList<VoiceTrack>,
     tempo: Int,
     zoom: Float,
+    onZoomChange: (Float) -> Unit,
     cursorMs: Long,
     playheadMs: Long,
     selectedClipId: String?,
@@ -892,9 +906,24 @@ private fun ArrangementTimeline(
     val groups = tracks.groupBy { it.laneId }.values.toList()
     val scrollTimeMs = (scroll.value / density.density / basePxPerSecond * 1000f).toLong()
 
+    val pinchScope = rememberCoroutineScope()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp))
+            .pointerInput(zoom) {
+                detectTransformGestures { centroid, _, zoomChange, _ ->
+                    if (zoomChange != 1f) {
+                        val oldScale = 42f * zoom
+                        val focalDp = (scroll.value + centroid.x) / density.density / oldScale
+                        val nextZoom = (zoom * zoomChange).coerceIn(.4f, 5f)
+                        onZoomChange(nextZoom)
+                        pinchScope.launch {
+                            val target = (focalDp * 42f * nextZoom * density.density - centroid.x).roundToInt().coerceAtLeast(0)
+                            scroll.scrollTo(target)
+                        }
+                    }
+                }
+            }
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
