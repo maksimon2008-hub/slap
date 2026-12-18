@@ -31,7 +31,7 @@ object AudioRecorder {
     @Volatile private var worker: Thread? = null
     @Volatile private var mostRecentFile: File? = null
 
-    fun start(context: Context): Boolean {
+    fun start(context: Context, preferredInputId: Int? = null): Boolean {
         synchronized(lock) {
             if (recording || isFinalizing) return false
 
@@ -71,6 +71,13 @@ object AudioRecorder {
             if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
                 audioRecord.release()
                 return false
+            }
+
+            if (preferredInputId != null) {
+                val preferred = AudioRouteManager.inputDevices(context).firstOrNull { it.id == preferredInputId }
+                if (preferred != null) {
+                    try { audioRecord.setPreferredDevice(preferred) } catch (_: Exception) { }
+                }
             }
 
             try {
