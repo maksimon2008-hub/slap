@@ -72,6 +72,7 @@ private val Panel = Color(0xFF101A14)
 private val Panel2 = Color(0xFF17251C)
 private val Line = Color(0xFF2A3D30)
 private val Lime = Color(0xFFB7F36B)
+private val IconLime = Color(0xFFB5E87C)
 private val White = Color(0xFFF0F5EF)
 private val Muted = Color(0xFF83938A)
 private val RecordRed = Color(0xFFFF6570)
@@ -477,7 +478,7 @@ private fun TopToolbar(
                 .background(Color(0xFF10281B)).border(1.dp, Color(0xFF214631), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text("S", color = Lime, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            Text("S", color = IconLime, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("SLAP", color = White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.5.sp)
