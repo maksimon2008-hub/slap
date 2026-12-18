@@ -132,6 +132,11 @@ fun SlapApp() {
             val started = AudioRecorder.start(context)
             if (started) {
                 recordingStatus = "REC  /  48 KHZ MONO"
+                while (recording && AudioRecorder.isRecording) delay(200L)
+                if (recording && !AudioRecorder.isRecording) {
+                    recording = false
+                    recordingStatus = "MIC STOPPED"
+                }
             } else {
                 recording = false
                 recordingStatus = "MIC START FAILED"
