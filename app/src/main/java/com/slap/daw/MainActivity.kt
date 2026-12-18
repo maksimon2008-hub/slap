@@ -233,7 +233,7 @@ fun SlapApp() {
         }
     }
 
-    val importEnabled = !busy && !recording
+    val importEnabled = !busy && !recording && !playing
     val durationMs = maxOf(
         tracks.maxOfOrNull { it.durationMs } ?: 0L,
         elapsedMs,
@@ -303,13 +303,17 @@ fun SlapApp() {
                     }
                 },
                 onDelete = { target ->
-                    tracks.removeAll { it.id == target.id }
-                    if (target.role == "BEAT") {
-                        bpm = 0
-                        musicalKey = "—"
-                        keyConfidence = 0f
+                    if (playing || recording) {
+                        status = "ОСТАНОВИ СЕССИЮ ПЕРЕД УДАЛЕНИЕМ"
+                    } else {
+                        tracks.removeAll { it.id == target.id }
+                        if (target.role == "BEAT") {
+                            bpm = 0
+                            musicalKey = "—"
+                            keyConfidence = 0f
+                        }
+                        status = "ДОРОЖКА УДАЛЕНА"
                     }
-                    status = "ДОРОЖКА УДАЛЕНА"
                 },
                 onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
             )
