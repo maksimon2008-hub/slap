@@ -225,6 +225,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     var showSettingsDialog by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var takeStartMs by remember { mutableLongStateOf(0L) }
+    var recordingLaneId by remember { mutableStateOf<String?>(null) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
     var splitMode by remember { mutableStateOf(false) }
     var countInEnabled by remember { mutableStateOf(studioPrefs.getBoolean("count_in_enabled", false)) }
@@ -299,6 +300,11 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                     val clipEnd = takeStartMs + duration.coerceAtLeast(1L)
                     val vocalLanes = tracks.filter { it.role == "VOCAL" }.groupBy { it.laneId }
                     val freeLane = vocalLanes.entries.firstOrNull { entry ->
+                        entry.key == recordingLaneId && entry.value.none { existing ->
+                            val existingEnd = existing.startMs + existing.durationMs
+                            takeStartMs < existingEnd && clipEnd > existing.startMs
+                        }
+                    } ?: vocalLanes.entries.firstOrNull { entry ->
                         entry.value.none { existing ->
                             val existingEnd = existing.startMs + existing.durationMs
                             takeStartMs < existingEnd && clipEnd > existing.startMs
@@ -349,6 +355,10 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         if (alsoRecord) {
             takeBeforeRecording = AudioRecorder.latestRecording(context)?.absolutePath
             takeStartMs = cursorMs
+            val vocalGroups = tracks.filter { it.role == "VOCAL" }.groupBy { it.laneId }
+            recordingLaneId = vocalGroups.entries.firstOrNull { entry ->
+                entry.value.none { clip -> cursorMs >= clip.startMs && cursorMs < clip.startMs + clip.durationMs }
+            }?.key ?: ("vocal_lane_" + System.nanoTime().toString())
             status = "ПОДГОТОВКА К ЗАПИСИ..."
         } else {
             status = "ЗАГРУЗКА СЕССИИ..."
@@ -366,6 +376,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                     recording = started
                     status = if (started) "ЗАПИСЬ ВОКАЛА / 48 КГЦ" else "НЕ УДАЛОСЬ ЗАПУСТИТЬ МИКРОФОН"
                     if (!started) {
+                        recordingLaneId = null
                         playing = false
                         VoiceSessionPlayer.stop()
                     }
@@ -603,11 +614,12 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 Spacer(Modifier.width(9.dp))
                 Text("РАЗВЕДИ / СВЕДИ ДВА ПАЛЬЦА", color = Muted, fontSize = 8.sp)
                 Spacer(Modifier.weight(1f))
+                Text("−", Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Panel2).clickable { zoom = (zoom / 1.35f).coerceIn(.20f, 24f) }.padding(vertical = 3.dp), color = Lime, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 Text((zoom * 100).roundToInt().toString() + "%", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("+", Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Panel2).clickable { zoom = (zoom * 1.35f).coerceIn(.20f, 24f) }.padding(vertical = 3.dp), color = Lime, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.width(8.dp))
                 Text("СЕТКА 1/16", color = Muted, fontSize = 7.sp)
             }
-            if (recording) RecordingMonitor(livePeaks, liveInputPeak, playheadMs)
             ArrangementTimeline(
                 modifier = Modifier.weight(1f),
                 tracks = tracks,
@@ -618,6 +630,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 playheadMs = playheadMs,
                 selectedClipId = selectedClipId,
                 recording = recording,
+                recordingLaneId = recordingLaneId,
                 livePeaks = livePeaks,
                 takeStartMs = takeStartMs,
                 onCursorChange = { moveCursorTo(it) },
@@ -988,6 +1001,7 @@ private fun ArrangementTimeline(
     playheadMs: Long,
     selectedClipId: String?,
     recording: Boolean,
+    recordingLaneId: String?,
     livePeaks: List<Float>,
     takeStartMs: Long,
     onCursorChange: (Long) -> Unit,
@@ -1043,7 +1057,7 @@ private fun ArrangementTimeline(
                     .pointerInput(zoom) {
                         detectTransformGestures { centroid, _, zoomChange, _ ->
                             if (zoomChange != 1f) {
-                                val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 16f)
+                                val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 24f)
                                 if (kotlin.math.abs(nextZoom - zoom) > .0005f) {
                                     val ratio = nextZoom / zoom
                                     val target = ((scroll.value + centroid.x) * ratio - centroid.x).roundToInt()
@@ -1059,7 +1073,7 @@ private fun ArrangementTimeline(
             ) {
                 Canvas(Modifier.fillMaxSize().pointerInput(widthDp, tempo) {
                     detectTapGestures { offset ->
-                        val px = offset.x + scroll.value
+                        val px = offset.x
                         val ms = (px / density.density / basePxPerSecond * 1000f).toLong()
                         onCursorChange(ms)
                     }
@@ -1091,9 +1105,9 @@ private fun ArrangementTimeline(
                     val x = playheadMs / 1000f * basePxPerSecond * density.density
                     drawLine(Lime.copy(alpha = .8f), Offset(x, 0f), Offset(x, size.height), 2f)
                     val cursorX = cursorMs / 1000f * basePxPerSecond * density.density
-                    drawLine(Color.Black.copy(alpha = .95f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
-                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
-                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
+                    drawLine(Color.Black.copy(alpha = .98f), Offset(cursorX, 0f), Offset(cursorX, size.height), 8f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 4.5f)
+                    drawLine(Lime, Offset(cursorX, 0f), Offset(cursorX, size.height), 2.2f)
                 }
                 Box(
                     Modifier.offset { IntOffset((cursorMs / 1000f * basePxPerSecond * density.density).roundToInt() - 7, 0) }
@@ -1150,10 +1164,13 @@ private fun ArrangementTimeline(
                         onOpenChannel = onOpenChannel,
                         onMoveClip = onMoveClip,
                         onToggleMute = { onToggleMute(lane) },
-                        onDelete = onDelete
+                        onDelete = onDelete,
+                        isRecordingLane = recording && lane.first().laneId == recordingLaneId && lane.first().role == "VOCAL",
+                        livePeaks = livePeaks,
+                        takeStartMs = takeStartMs
                     )
                 }
-                if (recording) {
+                if (recording && (recordingLaneId == null || groups.none { it.first().laneId == recordingLaneId })) {
                     LiveRecordingLane(
                         timelineWidth = widthDp,
                         pxPerSecond = basePxPerSecond,
@@ -1254,7 +1271,10 @@ private fun VoiceLane(
     onOpenChannel: (String) -> Unit,
     onMoveClip: (VoiceTrack, Long) -> Unit,
     onToggleMute: () -> Unit,
-    onDelete: (VoiceTrack) -> Unit
+    onDelete: (VoiceTrack) -> Unit,
+    isRecordingLane: Boolean,
+    livePeaks: List<Float>,
+    takeStartMs: Long
 ) {
     val density = LocalDensity.current
     val zoomScope = rememberCoroutineScope()
@@ -1301,7 +1321,7 @@ private fun VoiceLane(
                 .pointerInput(zoom) {
                     detectTransformGestures { centroid, _, zoomChange, _ ->
                         if (zoomChange != 1f) {
-                            val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 16f)
+                            val nextZoom = (zoom * zoomChange.pow(1.7f)).coerceIn(.20f, 24f)
                             if (kotlin.math.abs(nextZoom - zoom) > .0005f) {
                                 val ratio = nextZoom / zoom
                                 val target = ((scrollState.value + centroid.x) * ratio - centroid.x).roundToInt()
@@ -1321,7 +1341,7 @@ private fun VoiceLane(
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(timelineWidth, pxPerSecond, tempo) {
                         detectTapGestures { offset ->
-                            val px = offset.x + scrollState.value
+                            val px = offset.x
                             val ms = (px / density.density / pxPerSecond * 1000f).toLong()
                             if (splitMode) onSplit(ms) else onCursorChange(ms)
                         }
@@ -1343,9 +1363,9 @@ private fun VoiceLane(
                     val playX = playheadMs / 1000f * pxPerSecond * density.density
                     drawLine(Lime.copy(alpha = .78f), Offset(playX, 0f), Offset(playX, size.height), 2f)
                     val cursorX = cursorMs / 1000f * pxPerSecond * density.density
-                    drawLine(Color.Black.copy(alpha = .95f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
-                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
-                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
+                    drawLine(Color.Black.copy(alpha = .98f), Offset(cursorX, 0f), Offset(cursorX, size.height), 8f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 4.5f)
+                    drawLine(Lime, Offset(cursorX, 0f), Offset(cursorX, size.height), 2.2f)
                 }
                 clips.forEach { clip ->
                     ClipBlock(
@@ -1362,11 +1382,27 @@ private fun VoiceLane(
                         onSplitAt = onSplit
                     )
                 }
+                if (isRecordingLane && livePeaks.isNotEmpty()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val startX = takeStartMs / 1000f * pxPerSecond * density.density
+                        val cell = 85.3f / 1000f * pxPerSecond * density.density
+                        livePeaks.take(6000).forEachIndexed { index, peak ->
+                            val x = startX + index * cell + cell / 2f
+                            if (x >= 0f && x <= size.width) {
+                                val h = (peak.coerceIn(0f, 1f) * size.height * .78f).coerceAtLeast(2f)
+                                drawLine(VocalColor.copy(alpha = .18f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), cell.coerceAtLeast(2f) * 1.8f, StrokeCap.Round)
+                                drawLine(VocalColor.copy(alpha = .78f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), cell.coerceAtLeast(1.5f) * .75f, StrokeCap.Round)
+                            }
+                        }
+                        val endX = startX + livePeaks.size * cell
+                        drawLine(RecordRed, Offset(endX, 3f), Offset(endX, size.height - 3f), 2f)
+                    }
+                }
                 Canvas(Modifier.fillMaxSize()) {
                     val cursorX = cursorMs / 1000f * pxPerSecond * density.density
-                    drawLine(Color.Black.copy(alpha = .96f), Offset(cursorX, 0f), Offset(cursorX, size.height), 6f)
-                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 3f)
-                    drawLine(Color(0xFFFFD54F), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.5f)
+                    drawLine(Color.Black.copy(alpha = .98f), Offset(cursorX, 0f), Offset(cursorX, size.height), 8f)
+                    drawLine(Color.White, Offset(cursorX, 0f), Offset(cursorX, size.height), 4.5f)
+                    drawLine(Lime, Offset(cursorX, 0f), Offset(cursorX, size.height), 2.2f)
                 }
             }
         }
@@ -1446,28 +1482,19 @@ private fun ClipBlock(
                         val peak = peaks.subList(from, to).maxOrNull() ?: 0f
                         val h = max(2f, peak * size.height * .90f)
                         val x = index * cell + cell / 2f
-                        drawLine(
-                            color = color.copy(alpha = if (clip.muted) .10f else .20f),
-                            start = Offset(x, (size.height - h) / 2f),
-                            end = Offset(x, (size.height + h) / 2f),
-                            strokeWidth = max(3.2f, cell * 1.35f),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = color.copy(alpha = if (clip.muted) .30f else .96f),
-                            start = Offset(x, (size.height - h) / 2f),
-                            end = Offset(x, (size.height + h) / 2f),
-                            strokeWidth = max(1.3f, minOf(3.6f, cell * .68f)),
-                            cap = StrokeCap.Round
-                        )
+                        drawLine(color.copy(alpha = if (clip.muted) .10f else .18f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), max(5.5f, cell * 1.9f), StrokeCap.Round)
+                        drawLine(color.copy(alpha = if (clip.muted) .28f else .48f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), max(3.2f, cell * 1.05f), StrokeCap.Round)
+                        drawLine(color.copy(alpha = if (clip.muted) .35f else .98f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), max(1.5f, minOf(3.2f, cell * .55f)), StrokeCap.Round)
                     }
                 } else {
                     drawLine(color.copy(alpha = .65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.5f)
                 }
-                val baselineY = size.height * .78f
-                val centerY = (baselineY - (clip.gainPointDb.coerceIn(-12f, 6f) / 18f) * size.height * .45f).coerceIn(2f, size.height - 2f)
-                drawLine(Lime.copy(alpha = .9f), Offset(0f, baselineY), Offset(size.width / 2f, centerY), 1.6f)
-                drawLine(Lime.copy(alpha = .9f), Offset(size.width / 2f, centerY), Offset(size.width, baselineY), 1.6f)
+                if (clip.role == "VOCAL") {
+                    val baselineY = size.height * .78f
+                    val centerY = (baselineY - (clip.gainPointDb.coerceIn(-12f, 6f) / 18f) * size.height * .45f).coerceIn(2f, size.height - 2f)
+                    drawLine(Lime.copy(alpha = .9f), Offset(0f, baselineY), Offset(size.width / 2f, centerY), 1.6f)
+                    drawLine(Lime.copy(alpha = .9f), Offset(size.width / 2f, centerY), Offset(size.width, baselineY), 1.6f)
+                }
                 if (clip.fadeInMs > 0L) {
                     val fadeX = (clip.fadeInMs.toFloat() / clip.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) * size.width
                     drawLine(White.copy(alpha = .85f), Offset(0f, size.height), Offset(fadeX, 0f), 1.2f)
@@ -1491,43 +1518,6 @@ private fun ClipBlock(
                             }
                         )
                 )
-        }
-    }
-}
-
-@Composable
-private fun RecordingMonitor(peaks: List<Float>, inputPeak: Float, positionMs: Long) {
-    Row(
-        Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF1D1114)).border(1.dp, RecordRed.copy(alpha = .55f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Column(Modifier.width(74.dp)) {
-            Text("● REC LIVE", color = RecordRed, fontSize = 9.sp, fontWeight = FontWeight.Black)
-            Text(formatTime(positionMs), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-        Canvas(Modifier.weight(1f).fillMaxHeight()) {
-            drawLine(Color(0xFF553038), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
-            val visible = peaks.takeLast(220)
-            if (visible.isNotEmpty()) {
-                val cell = size.width / visible.size
-                visible.forEachIndexed { index, value ->
-                    val h = (value.coerceIn(0f, 1f) * size.height * .92f).coerceAtLeast(2f)
-                    val x = index * cell + cell / 2f
-                    drawLine(Color(0xFFFF7882), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f),
-                        cell.coerceAtLeast(1f) * .72f, StrokeCap.Round)
-                }
-            }
-        }
-        Column(Modifier.width(58.dp)) {
-            Text("INPUT", color = Muted, fontSize = 7.sp)
-            Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Line)) {
-                Box(Modifier.fillMaxWidth(inputPeak.coerceIn(0f, 1f)).fillMaxHeight()
-                    .background(if (inputPeak > .92f) RecordRed else Lime))
-            }
-            Text((inputPeak * 100).roundToInt().toString() + "%", color = White, fontSize = 8.sp)
         }
     }
 }
