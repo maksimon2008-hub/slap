@@ -93,10 +93,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SlapApp() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val tracks = remember { VoiceProjectStore.load(context).toMutableStateList() }
+    var activeProjectId by remember { mutableStateOf<String?>(null) }
+    if (activeProjectId == null) {
+        ProjectBrowser(
+            onOpen = { activeProjectId = it },
+            onCreate = { name -> ProjectLibrary.create(context, name)?.let { activeProjectId = it.id } }
+        )
+    } else {
+        StudioScreen(projectId = activeProjectId!!, onExitProject = { activeProjectId = null })
+    }
+}
 
-    var tempo by remember { mutableIntStateOf(VoiceProjectStore.loadTempo(context)) }
+@Composable
+private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tracks = remember(projectId) { VoiceProjectStore.load(context, projectId).toMutableStateList() }
+
+    var tempo by remember(projectId) { mutableIntStateOf(VoiceProjectStore.loadTempo(context, projectId)) }
     var cursorMs by remember { mutableLongStateOf(0L) }
     var playheadMs by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
@@ -136,7 +150,8 @@ fun SlapApp() {
                     )
                     tracks.add(track)
                     status = if (role == "BEAT") "БИТ ДОБАВЛЕН" else "АУДИОДОРОЖКА ДОБАВЛЕНА"
-                    VoiceProjectStore.save(context, tracks, tempo)
+                    VoiceProjectStore.save(context, projectId, tracks, tempo)
+                    ProjectLibrary.update(context, projectId, tracks, tempo)
                 }
                 busy = false
             }
@@ -250,7 +265,8 @@ fun SlapApp() {
     }
 
     LaunchedEffect(tracks.toList(), tempo) {
-        VoiceProjectStore.save(context, tracks.toList(), tempo)
+        VoiceProjectStore.save(context, projectId, tracks.toList(), tempo)
+        ProjectLibrary.update(context, projectId, tracks.toList(), tempo)
     }
 
     LaunchedEffect(playing, recording) {
@@ -315,6 +331,17 @@ fun SlapApp() {
             Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ProjectSessionHeader(
+                projectName = ProjectLibrary.get(context, projectId)?.name ?: "МОЙ ПРОЕКТ",
+                onProjects = {
+                    if (playing || recording || busy) status = "СНАЧАЛА ОСТАНОВИ ЗАПИСЬ ИЛИ ВОСПРОИЗВЕДЕНИЕ"
+                    else {
+                        VoiceProjectStore.save(context, projectId, tracks.toList(), tempo)
+                        ProjectLibrary.update(context, projectId, tracks.toList(), tempo)
+                        onExitProject()
+                    }
+                }
+            )
             TopToolbar(
                 tempo = tempo,
                 onTempo = { showTempoDialog = true },
@@ -501,6 +528,81 @@ fun SlapApp() {
                 status = "МИКРОФОН ОБНОВЛЁН"
             }
         )
+    }
+}
+
+@Composable
+private fun ProjectSessionHeader(projectName: String, onProjects: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text("ТЕКУЩИЙ ПРОЕКТ", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(projectName, color = Lime, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = onProjects) { Text("ПРОЕКТЫ  ▤", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun ProjectBrowser(onOpen: (String) -> Unit, onCreate: (String) -> Unit) {
+    val context = LocalContext.current
+    val projects = remember { mutableStateListOf<SlapProject>().apply { addAll(ProjectLibrary.list(context)) } }
+    var showCreate by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<SlapProject?>(null) }
+    fun reload() { projects.clear(); projects.addAll(ProjectLibrary.list(context)) }
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF142219), Bg, Color(0xFF070C09))))) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SLAP", color = Lime, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Text("ТВОИ ПРОЕКТЫ", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                }
+                Text("VOICE STUDIO", color = Muted, fontSize = 9.sp)
+            }
+            Button(onClick = { newName = ""; showCreate = true }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text("＋  СОЗДАТЬ НОВЫЙ ПРОЕКТ", fontWeight = FontWeight.Black, letterSpacing = .7.sp)
+            }
+            Text("СОХРАНЁННЫЕ ПРОЕКТЫ  ·  ${projects.size}", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            if (projects.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("♫", color = Lime, fontSize = 36.sp)
+                        Text("ЗДЕСЬ ПОКА ПУСТО", color = White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Создай проект, чтобы начать записывать.", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    projects.forEach { project ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).clickable { onOpen(project.id) }.padding(vertical = 3.dp)) {
+                                Text(project.name, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(4.dp))
+                                Text("${project.trackCount} дорожек   ·   ${project.tempo} BPM", color = Muted, fontSize = 9.sp)
+                                Text("Изменён: " + java.text.SimpleDateFormat("dd.MM.yyyy  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 8.sp)
+                            }
+                            TextButton(onClick = { onOpen(project.id) }) { Text("ОТКРЫТЬ", color = Lime, fontSize = 9.sp) }
+                            TextButton(onClick = { pendingDelete = project }) { Text("УДАЛИТЬ", color = RecordRed, fontSize = 9.sp) }
+                        }
+                    }
+                }
+            }
+            Text("Проекты сохраняются автоматически на этом устройстве.", color = Muted, fontSize = 9.sp)
+        }
+    }
+    if (showCreate) {
+        AlertDialog(onDismissRequest = { showCreate = false }, containerColor = Panel2,
+            title = { Text("НОВЫЙ ПРОЕКТ", color = Lime, fontWeight = FontWeight.Black) },
+            text = { OutlinedTextField(value = newName, onValueChange = { newName = it.take(48) }, singleLine = true, label = { Text("Название проекта") }, placeholder = { Text("Например, ETERNAL PAIN") }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White, focusedBorderColor = Lime, unfocusedBorderColor = Line, focusedLabelColor = Lime, unfocusedLabelColor = Muted)) },
+            confirmButton = { TextButton(onClick = { if (newName.isNotBlank()) { onCreate(newName); showCreate = false; reload() } }) { Text("СОЗДАТЬ", color = Lime) } },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("ОТМЕНА", color = Muted) } })
+    }
+    pendingDelete?.let { project ->
+        AlertDialog(onDismissRequest = { pendingDelete = null }, containerColor = Panel2,
+            title = { Text("УДАЛИТЬ ПРОЕКТ?", color = RecordRed, fontWeight = FontWeight.Black) },
+            text = { Text("Ты точно уверен, что хочешь удалить «${project.name}»? Список дорожек и настройки проекта будут удалены. Это действие нельзя отменить. Исходные аудиофайлы пока останутся в хранилище приложения.", color = White, fontSize = 12.sp) },
+            confirmButton = { TextButton(onClick = { ProjectLibrary.delete(context, project.id); pendingDelete = null; reload() }) { Text("ДА, УДАЛИТЬ", color = RecordRed) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("ОСТАВИТЬ", color = Lime) } })
     }
 }
 
