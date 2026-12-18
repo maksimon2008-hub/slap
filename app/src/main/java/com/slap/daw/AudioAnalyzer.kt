@@ -195,6 +195,8 @@ object AudioAnalyzer {
         }
     }
 
+    fun durationMs(file: File): Long? = mediaDurationMs(file)
+
     private fun mediaDurationMs(file: File): Long? {
         val retriever = MediaMetadataRetriever()
         return try {
