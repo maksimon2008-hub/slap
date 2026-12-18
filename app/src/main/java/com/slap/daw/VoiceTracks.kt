@@ -37,12 +37,12 @@ data class VoiceTrack(
 }
 
 object VoiceProjectStore {
-    private const val PREFS = "slap_voice_project"
+    private const val PREFS_PREFIX = "slap_voice_project_"
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
 
-    fun load(context: Context): List<VoiceTrack> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun load(context: Context, projectId: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_PREFIX + projectId, Context.MODE_PRIVATE)
         return prefs.getString("tracks", null)
             ?.split("\n")
             ?.mapNotNull(::decode)
@@ -50,7 +50,7 @@ object VoiceProjectStore {
             ?: emptyList()
     }
 
-    fun save(context: Context, tracks: List<VoiceTrack>, tempo: Int) {
+    fun save(context: Context, projectId: String, tracks: List<VoiceTrack>, tempo: Int) {
         val encoded = tracks.joinToString("\n") { track ->
             listOf(
                 track.id,
@@ -67,15 +67,15 @@ object VoiceProjectStore {
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
         }
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS_PREFIX + projectId, Context.MODE_PRIVATE)
             .edit()
             .putString("tracks", encoded)
             .putInt("tempo", tempo.coerceIn(40, 240))
             .apply()
     }
 
-    fun loadTempo(context: Context): Int {
-        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun loadTempo(context: Context, projectId: String): Int {
+        return context.applicationContext.getSharedPreferences(PREFS_PREFIX + projectId, Context.MODE_PRIVATE)
             .getInt("tempo", 120).coerceIn(40, 240)
     }
 
@@ -103,7 +103,52 @@ object VoiceProjectStore {
     }
 }
 
-/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
+
+data class SlapProject(val id: String, val name: String, val updatedAt: Long, val trackCount: Int, val tempo: Int)
+
+object ProjectLibrary {
+    private const val DIRECTORY = "slap_projects"
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
+    private fun root(context: Context) = File(context.filesDir, DIRECTORY).apply { mkdirs() }
+    private fun dir(context: Context, id: String) = File(root(context), id)
+    private fun metaFile(context: Context, id: String) = File(dir(context, id), "project.meta")
+    fun list(context: Context): List<SlapProject> = root(context).listFiles()
+        ?.filter { it.isDirectory }?.mapNotNull { folder ->
+            try {
+                val lines = File(folder, "project.meta").readLines(Charsets.UTF_8)
+                if (lines.size < 3) return@mapNotNull null
+                SlapProject(folder.name, String(decoder.decode(lines[0]), Charsets.UTF_8),
+                    lines[1].toLongOrNull() ?: folder.lastModified(), lines[2].toIntOrNull() ?: 0,
+                    lines.getOrNull(3)?.toIntOrNull()?.coerceIn(40, 240) ?: 120)
+            } catch (_: Exception) { null }
+        }?.sortedByDescending { it.updatedAt } ?: emptyList()
+    fun create(context: Context, name: String): SlapProject? {
+        val clean = name.trim().take(48)
+        if (clean.isBlank()) return null
+        val id = UUID.randomUUID().toString()
+        if (!dir(context, id).mkdirs()) return null
+        val project = SlapProject(id, clean, System.currentTimeMillis(), 0, 120)
+        writeMeta(context, project)
+        VoiceProjectStore.save(context, id, emptyList(), 120)
+        return project
+    }
+    fun delete(context: Context, id: String): Boolean {
+        if (id.isBlank() || !dir(context, id).isDirectory) return false
+        context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit().clear().commit()
+        return dir(context, id).deleteRecursively()
+    }
+    fun update(context: Context, id: String, tracks: List<VoiceTrack>, tempo: Int) {
+        if (!dir(context, id).isDirectory) return
+        val old = list(context).firstOrNull { it.id == id }
+        writeMeta(context, SlapProject(id, old?.name ?: "Без названия", System.currentTimeMillis(), tracks.size, tempo.coerceIn(40,240)))
+    }
+    private fun writeMeta(context: Context, p: SlapProject) {
+        val file = metaFile(context,p.id); file.parentFile?.mkdirs()
+        file.writeText(encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8))+"\\n"+p.updatedAt+"\\n"+p.trackCount+"\\n"+p.tempo,Charsets.UTF_8)
+    }
+}
+\n/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
 object AudioRouteManager {
     private const val PREFS = "slap_audio_routes"
     private const val INPUT_ID = "input_device_id"
