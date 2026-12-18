@@ -5,12 +5,14 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Process
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
  * Small low-latency PCM output engine.
@@ -24,6 +26,12 @@ data class MidiSequenceNote(
     val step: Int,
     val velocity: Int = 100,
     val durationSteps: Int = 1
+)
+
+data class AudioEffectSetting(
+    val name: String,
+    val enabled: Boolean,
+    val mix: Float
 )
 
 object AudioEngine {
@@ -59,6 +67,7 @@ object AudioEngine {
     @Volatile private var synthResonance = 0.38
     @Volatile private var synthOutput = 0.74
     private var sequenceNotes: List<MidiSequenceNote> = emptyList()
+    private var effectSettings: List<AudioEffectSetting> = emptyList()
 
     private var audioTrack: AudioTrack? = null
     private var renderThread: Thread? = null
@@ -109,6 +118,12 @@ object AudioEngine {
             0 -> synthCutoff = normalized
             1 -> synthResonance = normalized
             2 -> synthOutput = normalized
+        }
+    }
+
+    fun setEffects(settings: List<AudioEffectSetting>) {
+        synchronized(lock) {
+            effectSettings = settings.map { it.copy(mix = it.mix.coerceIn(0f, 1f)) }
         }
     }
 
@@ -227,10 +242,21 @@ object AudioEngine {
         var localSequenceRevision = -1
         var nextSequenceFrame = 0L
         var sequenceStep = 0
+        val reverbBuffer = DoubleArray(SAMPLE_RATE / 5)
+        val delayBuffer = DoubleArray(SAMPLE_RATE * 3 / 10)
+        val chorusBuffer = DoubleArray(SAMPLE_RATE / 25)
+        val phaserBuffer = DoubleArray(SAMPLE_RATE / 40)
+        var reverbIndex = 0
+        var delayIndex = 0
+        var chorusIndex = 0
+        var phaserIndex = 0
+        var compressorEnvelope = 0.0
+        var equalizerLow = 0.0
 
         try {
             while (running) {
                 var blockHasSound = false
+                val activeEffects = synchronized(lock) { effectSettings }
                 synchronized(lock) {
                     for (frame in 0 until FRAMES_PER_BLOCK) {
                         var sample = 0.0
@@ -319,6 +345,65 @@ object AudioEngine {
                             if (clickPhase >= TWO_PI) clickPhase -= TWO_PI
                             sample += sin(clickPhase) * envelope * 0.22
                             clickFramesLeft -= 1
+                        }
+
+                        activeEffects.forEach { effect ->
+                            if (!effect.enabled || effect.mix <= 0f) return@forEach
+                            val wet = effect.mix.toDouble()
+                            when (effect.name) {
+                                "PARAMETRIC EQ" -> {
+                                    equalizerLow += 0.018 * (sample - equalizerLow)
+                                    val processed = sample + (sample - equalizerLow) * 1.6
+                                    sample = sample * (1.0 - wet) + processed * wet
+                                }
+                                "STUDIO COMPRESSOR" -> {
+                                    compressorEnvelope += 0.012 * (abs(sample) - compressorEnvelope)
+                                    val threshold = 0.18
+                                    val ratio = 3.5
+                                    val gain = if (compressorEnvelope > threshold) {
+                                        (threshold + (compressorEnvelope - threshold) / ratio) / compressorEnvelope
+                                    } else 1.0
+                                    sample *= (1.0 - wet) + gain * wet
+                                }
+                                "PLATE REVERB" -> {
+                                    val delayed = reverbBuffer[reverbIndex]
+                                    reverbBuffer[reverbIndex] = sample + delayed * 0.32
+                                    sample = sample * (1.0 - wet) + delayed * wet
+                                    reverbIndex = (reverbIndex + 1) % reverbBuffer.size
+                                }
+                                "TAPE SATURATION" -> {
+                                    val drive = 1.0 + wet * 5.0
+                                    val saturated = tanh(sample * drive) / tanh(drive)
+                                    sample = sample * (1.0 - wet) + saturated * wet
+                                }
+                                "STEREO DELAY" -> {
+                                    val delayed = delayBuffer[delayIndex]
+                                    delayBuffer[delayIndex] = sample + delayed * 0.38
+                                    sample = sample * (1.0 - wet) + delayed * wet
+                                    delayIndex = (delayIndex + 1) % delayBuffer.size
+                                }
+                                "CHORUS" -> {
+                                    val modulation = 0.5 + 0.5 * sin(absoluteFrame * TWO_PI * 0.22 / SAMPLE_RATE)
+                                    val delayFrames = (SAMPLE_RATE * (0.012 + modulation * 0.009)).toInt()
+                                        .coerceIn(1, chorusBuffer.size - 1)
+                                    val readIndex = (chorusIndex - delayFrames + chorusBuffer.size) % chorusBuffer.size
+                                    val delayed = chorusBuffer[readIndex]
+                                    chorusBuffer[chorusIndex] = sample
+                                    sample = sample * (1.0 - wet) + delayed * wet
+                                    chorusIndex = (chorusIndex + 1) % chorusBuffer.size
+                                }
+                                "PHASER" -> {
+                                    val delayed = phaserBuffer[phaserIndex]
+                                    phaserBuffer[phaserIndex] = sample + delayed * 0.55
+                                    val shifted = delayed - sample * 0.55
+                                    sample = sample * (1.0 - wet) + shifted * wet
+                                    phaserIndex = (phaserIndex + 1) % phaserBuffer.size
+                                }
+                                "GATE" -> {
+                                    val threshold = 0.018 + (1.0 - wet) * 0.08
+                                    if (abs(sample) < threshold) sample *= (1.0 - wet)
+                                }
+                            }
                         }
 
                         val limited = sample.coerceIn(-0.95, 0.95)
