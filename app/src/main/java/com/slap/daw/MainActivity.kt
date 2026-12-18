@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Dialog
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
@@ -560,7 +561,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 onImport = { if (!busy && !playing && !recording) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SLAP  /  VOICE RECORDING STUDIO  0.9.1", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("SLAP  /  VOICE RECORDING STUDIO  0.9.2", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
                 Spacer(Modifier.weight(1f))
                 Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
@@ -1223,8 +1224,9 @@ private fun ClipBlock(
                     drawLine(White.copy(alpha = .85f), Offset(fadeX, 0f), Offset(size.width, size.height), 1.2f)
                 }
             }
-            if (selected) {
-                Box(
+        }
+        if (selected) {
+            Box(
                     Modifier.align(Alignment.Center).offset(y = (-clip.gainPointDb * .42f).dp)
                         .size(13.dp).clip(CircleShape).background(Lime)
                         .border(1.dp, Bg, CircleShape)
@@ -1236,7 +1238,6 @@ private fun ClipBlock(
                             }
                         )
                 )
-            }
         }
     }
 }
@@ -1609,6 +1610,7 @@ private fun ThemePreviewCard(theme: SlapThemePalette, selected: Boolean, onClick
         Text(if (selected) "✓ АКТИВНА" else "ВЫБРАТЬ", color = if (selected) theme.accent else Color(0xFFCDD4D1), fontSize = 8.sp, fontWeight = FontWeight.Bold)
     }
 }
+@Composable
 private fun DeviceDropdown(
     selectedId: Int,
     devices: List<AudioDeviceInfo>,
