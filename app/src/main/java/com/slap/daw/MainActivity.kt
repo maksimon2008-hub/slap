@@ -986,24 +986,9 @@ private fun ArrangementTimeline(
     val groups = tracks.groupBy { it.laneId }.values.toList()
     val scrollTimeMs = (scroll.value / density.density / basePxPerSecond * 1000f).toLong()
 
-    val pinchScope = rememberCoroutineScope()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp))
-            .pointerInput(zoom) {
-                detectTransformGestures { centroid, _, zoomChange, _ ->
-                    if (zoomChange != 1f) {
-                        val oldScale = 42f * zoom
-                        val focalDp = (scroll.value + centroid.x) / density.density / oldScale
-                        val nextZoom = (zoom * zoomChange).coerceIn(.4f, 5f)
-                        onZoomChange(nextZoom)
-                        pinchScope.launch {
-                            val target = (focalDp * 42f * nextZoom * density.density - centroid.x).roundToInt().coerceAtLeast(0)
-                            scroll.scrollTo(target)
-                        }
-                    }
-                }
-            }
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
