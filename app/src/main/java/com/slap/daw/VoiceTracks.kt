@@ -41,7 +41,7 @@ object VoiceProjectStore {
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
 
-    fun load(context: Context, projectId: String) {
+    fun load(context: Context, projectId: String): List<VoiceTrack> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_PREFIX + projectId, Context.MODE_PRIVATE)
         return prefs.getString("tracks", null)
             ?.split("\n")
@@ -145,7 +145,7 @@ object ProjectLibrary {
     }
     private fun writeMeta(context: Context, p: SlapProject) {
         val file = metaFile(context,p.id); file.parentFile?.mkdirs()
-        file.writeText(encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8))+"\\n"+p.updatedAt+"\\n"+p.trackCount+"\\n"+p.tempo,Charsets.UTF_8)
+        file.writeText(encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8))+"\n"+p.updatedAt+"\n"+p.trackCount+"\n"+p.tempo,Charsets.UTF_8)
     }
 }
 \n/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
