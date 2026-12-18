@@ -157,7 +157,7 @@ object ProjectLibrary {
         if (!dir(context, id).mkdirs()) return
         val tempo = legacy.getInt("tempo", 120).coerceIn(40, 240)
         val now = System.currentTimeMillis()
-        val count = oldTracks.split("\\n").count { it.isNotBlank() }
+        val count = oldTracks.split("\n").count { it.isNotBlank() }
         writeMeta(context, SlapProject(id, "Мой первый проект", now, now, 0L, count, tempo, 0L))
         context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit()
             .putString("tracks", oldTracks).putInt("tempo", tempo).commit()
@@ -208,9 +208,9 @@ object ProjectLibrary {
         val file = metaFile(context, p.id)
         file.parentFile?.mkdirs()
         file.writeText(
-            encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8)) + "\\n" +
-                p.updatedAt + "\\n" + p.trackCount + "\\n" + p.tempo + "\\n" +
-                p.createdAt + "\\n" + p.totalWorkMs + "\\n" + p.audioDurationMs,
+            encoder.encodeToString(p.name.toByteArray(Charsets.UTF_8)) + "\n" +
+                p.updatedAt + "\n" + p.trackCount + "\n" + p.tempo + "\n" +
+                p.createdAt + "\n" + p.totalWorkMs + "\n" + p.audioDurationMs,
             Charsets.UTF_8
         )
     }
