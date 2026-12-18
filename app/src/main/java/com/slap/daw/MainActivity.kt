@@ -44,6 +44,19 @@ private fun <T : Any> snapshotStateListSaver() = listSaver<SnapshotStateList<T>,
     restore = { restored -> restored.toMutableStateList() }
 )
 
+private fun buildMidiSequence(notes: List<String>, velocities: List<Int>): List<MidiSequenceNote> =
+    notes.mapNotNull { encoded ->
+        val parts = encoded.split(":")
+        val row = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+        val step = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+        if (row !in 0..11 || step !in 0..15) return@mapNotNull null
+        MidiSequenceNote(
+            midiNote = 84 - row,
+            step = step,
+            velocity = velocities.getOrElse(step) { 92 }
+        )
+    }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,18 +97,7 @@ fun SlapApp() {
     }
     LaunchedEffect(playing, recording, bpm, meter) {
         if (playing) {
-            val sequence = midiNotes.mapNotNull { encoded ->
-                val parts = encoded.split(":")
-                val row = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
-                val step = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
-                if (row !in 0..11 || step !in 0..15) return@mapNotNull null
-                MidiSequenceNote(
-                    midiNote = 84 - row,
-                    step = step,
-                    velocity = midiVelocities.getOrElse(step) { 92 }
-                )
-            }
-            AudioEngine.startSequencer(sequence, bpm, meter)
+            AudioEngine.startSequencer(buildMidiSequence(midiNotes, midiVelocities), bpm, meter)
             AudioEngine.startMetronome(bpm, meter)
         } else {
             AudioEngine.stopSequencer()
@@ -106,6 +108,9 @@ fun SlapApp() {
             delay(1000L)
             elapsedSeconds += 1
         }
+    }
+    LaunchedEffect(midiNotes.toList(), midiVelocities.toList()) {
+        if (playing) AudioEngine.updateSequence(buildMidiSequence(midiNotes, midiVelocities))
     }
     DisposableEffect(Unit) {
         onDispose { AudioEngine.stopAll() }
