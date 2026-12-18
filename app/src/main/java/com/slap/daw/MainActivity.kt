@@ -1266,7 +1266,7 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  AUDIO RECORDING 0.5.1", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  AUDIO RECORDING 0.5.2", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
