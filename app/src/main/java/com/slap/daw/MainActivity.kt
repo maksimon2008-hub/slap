@@ -131,6 +131,7 @@ fun SlapApp() {
         playing = false
         VoiceSessionPlayer.stop()
         if (wasRecording) {
+            busy = true
             status = "SAVING VOCAL TAKE..."
             AudioRecorder.stop()
             scope.launch {
@@ -154,6 +155,7 @@ fun SlapApp() {
                 } else {
                     status = "NO NEW TAKE SAVED"
                 }
+                busy = false
             }
         } else {
             status = "STOPPED"
