@@ -483,6 +483,18 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 recording = recording,
                 busy = busy,
                 positionMs = playheadMs,
+                countInActive = countInActive,
+                countInBeat = countInBeat,
+                countInEnabled = countInEnabled,
+                metronomeEnabled = metronomeEnabled,
+                onToggleCountIn = {
+                    countInEnabled = !countInEnabled
+                    appPrefs.edit().putBoolean("count_in_enabled", countInEnabled).apply()
+                },
+                onToggleMetronome = {
+                    metronomeEnabled = !metronomeEnabled
+                    appPrefs.edit().putBoolean("metronome_enabled", metronomeEnabled).apply()
+                },
                 onRecord = onRecord,
                 onPlay = { if (playing || recording) stopSession() else startSession(alsoRecord = false) },
                 onStop = { stopSession() },
@@ -815,6 +827,12 @@ private fun VoiceTransport(
     recording: Boolean,
     busy: Boolean,
     positionMs: Long,
+    countInActive: Boolean,
+    countInBeat: Int,
+    countInEnabled: Boolean,
+    metronomeEnabled: Boolean,
+    onToggleCountIn: () -> Unit,
+    onToggleMetronome: () -> Unit,
     onRecord: () -> Unit,
     onPlay: () -> Unit,
     onStop: () -> Unit,
@@ -833,11 +851,13 @@ private fun VoiceTransport(
         TransportButton(if (playing && !recording) "Ⅱ" else "▶", if (playing && !recording) "PLAYING" else "PLAY", onPlay, Lime, playing && !recording, !busy)
         TransportButton("■", "STOP", onStop, Muted, false, !busy)
         TransportButton("⏭", "ТАКТ", onForward, enabled = !busy)
+        TransportButton(if (countInEnabled) "1·2·3" else "123", "COUNT", onToggleCountIn, Lime, countInEnabled, !busy && !recording && !countInActive)
+        TransportButton(if (metronomeEnabled) "♩" else "♪", "METRO", onToggleMetronome, Color(0xFF80C8FF), metronomeEnabled, !busy)
         Spacer(Modifier.width(5.dp))
         Box(Modifier.width(1.dp).height(40.dp).background(Line))
         Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(formatTime(positionMs), color = White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (recording) "ЗАПИСЬ / 48 КГЦ" else if (playing) "СЕССИЯ ИДЁТ" else "КУРСОР", color = if (recording) RecordRed else Muted, fontSize = 7.sp)
+            Text(if (countInActive) "$countInBeat / 3" else formatTime(positionMs), color = if (countInActive) Lime else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (countInActive) "COUNT-IN" else if (recording) "ЗАПИСЬ / 48 КГЦ" else if (playing) "СЕССИЯ ИДЁТ" else "КУРСОР", color = if (recording) RecordRed else if (countInActive) Lime else Muted, fontSize = 7.sp)
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
