@@ -183,6 +183,7 @@ fun SlapApp() {
 private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (String) -> Unit, onExitProject: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val studioPrefs = remember(projectId) { context.getSharedPreferences("slap_app_settings", android.content.Context.MODE_PRIVATE) }
     val tracks = remember(projectId) { VoiceProjectStore.load(context, projectId).toMutableStateList() }
 
     var tempo by remember(projectId) { mutableIntStateOf(VoiceProjectStore.loadTempo(context, projectId)) }
@@ -205,8 +206,8 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     var takeStartMs by remember { mutableLongStateOf(0L) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
     var splitMode by remember { mutableStateOf(false) }
-    var countInEnabled by remember { mutableStateOf(appPrefs.getBoolean("count_in_enabled", false)) }
-    var metronomeEnabled by remember { mutableStateOf(appPrefs.getBoolean("metronome_enabled", false)) }
+    var countInEnabled by remember { mutableStateOf(studioPrefs.getBoolean("count_in_enabled", false)) }
+    var metronomeEnabled by remember { mutableStateOf(studioPrefs.getBoolean("metronome_enabled", false)) }
     var countInActive by remember { mutableStateOf(false) }
     var countInBeat by remember { mutableIntStateOf(0) }
     var countInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -548,11 +549,11 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 metronomeEnabled = metronomeEnabled,
                 onToggleCountIn = {
                     countInEnabled = !countInEnabled
-                    appPrefs.edit().putBoolean("count_in_enabled", countInEnabled).apply()
+                    studioPrefs.edit().putBoolean("count_in_enabled", countInEnabled).apply()
                 },
                 onToggleMetronome = {
                     metronomeEnabled = !metronomeEnabled
-                    appPrefs.edit().putBoolean("metronome_enabled", metronomeEnabled).apply()
+                    studioPrefs.edit().putBoolean("metronome_enabled", metronomeEnabled).apply()
                 },
                 onRecord = onRecord,
                 onPlay = { if (playing || recording) stopSession() else startSession(alsoRecord = false) },
@@ -1134,6 +1135,7 @@ private fun VoiceLane(
     onDelete: (VoiceTrack) -> Unit
 ) {
     val density = LocalDensity.current
+    val zoomScope = rememberCoroutineScope()
     val first = clips.first()
     val roleColor = when (first.role) {
         "BEAT" -> BeatColor
@@ -1182,7 +1184,7 @@ private fun VoiceLane(
                                 val ratio = nextZoom / zoom
                                 val target = ((scrollState.value + centroid.x) * ratio - centroid.x).roundToInt()
                                 onZoomChange(nextZoom)
-                                launch {
+                                zoomScope.launch {
                                     delay(16L)
                                     scrollState.scrollTo(target.coerceAtLeast(0))
                                 }
