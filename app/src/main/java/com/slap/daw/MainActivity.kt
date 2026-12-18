@@ -15,6 +15,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -46,6 +55,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -140,6 +150,13 @@ private fun applySlapTheme(id: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        // Update launcher aliases only after the app leaves foreground.
+        val prefs = getSharedPreferences("slap_app_settings", android.content.Context.MODE_PRIVATE)
+        applyLauncherIcon(this, prefs.getString("theme", "default") ?: "default")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(8, 13, 10)
@@ -154,8 +171,24 @@ fun SlapApp() {
     val appPrefs = remember { context.getSharedPreferences("slap_app_settings", android.content.Context.MODE_PRIVATE) }
     var selectedTheme by remember { mutableStateOf(appPrefs.getString("theme", "default") ?: "default") }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
-    applySlapTheme(selectedTheme)
-    LaunchedEffect(selectedTheme) { applyLauncherIcon(context, selectedTheme) }
+    val palette = slapThemes.firstOrNull { it.id == selectedTheme } ?: slapThemes.first()
+    val animatedBg by animateColorAsState(palette.bg, tween(420), label = "theme-bg")
+    val animatedPanel by animateColorAsState(palette.panel, tween(420), label = "theme-panel")
+    val animatedPanel2 by animateColorAsState(palette.panel2, tween(420), label = "theme-panel2")
+    val animatedLine by animateColorAsState(palette.line, tween(420), label = "theme-line")
+    val animatedAccent by animateColorAsState(palette.accent, tween(420), label = "theme-accent")
+    val animatedIcon by animateColorAsState(palette.icon, tween(420), label = "theme-icon")
+    val animatedMuted by animateColorAsState(palette.muted, tween(420), label = "theme-muted")
+    SideEffect {
+        Bg = animatedBg
+        Panel = animatedPanel
+        Panel2 = animatedPanel2
+        Line = animatedLine
+        Lime = animatedAccent
+        IconLime = animatedIcon
+        Muted = animatedMuted
+        BeatColor = animatedAccent
+    }
     SideEffect {
         (context as? ComponentActivity)?.window?.let { window ->
             val color = Bg.toArgb()
@@ -163,19 +196,31 @@ fun SlapApp() {
             window.navigationBarColor = color
         }
     }
-    if (activeProjectId == null) {
-        ProjectBrowser(
-            themeId = selectedTheme,
-            onOpen = { activeProjectId = it },
-            onCreate = { name -> ProjectLibrary.create(context, name)?.let { activeProjectId = it.id } }
-        )
-    } else {
-        StudioScreen(
-            projectId = activeProjectId!!,
-            themeId = selectedTheme,
-            onThemeChange = { id -> selectedTheme = id; appPrefs.edit().putString("theme", id).apply(); applyLauncherIcon(context, id) },
-            onExitProject = { activeProjectId = null }
-        )
+    AnimatedContent(
+        targetState = activeProjectId,
+        transitionSpec = {
+            (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 18 }) togetherWith
+                (fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 24 })
+        },
+        label = "screen-transition"
+    ) { projectId ->
+        if (projectId == null) {
+            ProjectBrowser(
+                themeId = selectedTheme,
+                onOpen = { activeProjectId = it },
+                onCreate = { name -> ProjectLibrary.create(context, name)?.let { activeProjectId = it.id } }
+            )
+        } else {
+            StudioScreen(
+                projectId = projectId,
+                themeId = selectedTheme,
+                onThemeChange = { id ->
+                    selectedTheme = id
+                    appPrefs.edit().putString("theme", id).apply()
+                },
+                onExitProject = { activeProjectId = null }
+            )
+        }
     }
 }
 
@@ -504,7 +549,6 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         }
     }
 
-    key(themeId) {
     Box(
         Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(Panel2, Bg, Bg))
@@ -657,7 +701,6 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
             }
         }
     }
-    }
 
     if (showTempoDialog) {
         TempoDialog(
@@ -770,7 +813,6 @@ private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: 
     var newName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<SlapProject?>(null) }
     fun reload() { projects.clear(); projects.addAll(ProjectLibrary.list(context)) }
-    key(themeId) {
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Panel2, Bg, Bg)))) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -811,7 +853,6 @@ private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: 
             }
             Text("Проекты сохраняются автоматически на этом устройстве.", color = Muted, fontSize = 9.sp)
         }
-    }
     if (showCreate) {
         AlertDialog(onDismissRequest = { showCreate = false }, containerColor = Panel2,
             title = { Text("НОВЫЙ ПРОЕКТ", color = Lime, fontWeight = FontWeight.Black) },
@@ -1698,8 +1739,17 @@ private fun AudioSettingsDialog(
 private fun ThemePreviewCard(theme: SlapThemePalette, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.width(142.dp).clip(RoundedCornerShape(12.dp))
+            .graphicsLayer {
+                val scale by animateFloatAsState(if (selected) 1.025f else 1f, tween(220), label = "theme-card-scale")
+                scaleX = scale
+                scaleY = scale
+            }
             .background(theme.panel)
-            .border(if (selected) 2.dp else 1.dp, if (selected) theme.accent else theme.line, RoundedCornerShape(12.dp))
+            .border(
+                1.dp,
+                animateColorAsState(if (selected) theme.accent else theme.line, tween(240), label = "theme-card-border").value,
+                RoundedCornerShape(12.dp)
+            )
             .clickable { onClick() }.padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
