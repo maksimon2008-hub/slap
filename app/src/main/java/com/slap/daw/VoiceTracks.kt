@@ -376,7 +376,7 @@ object VoiceSessionPlayer {
                         val outputDevice = AudioRouteManager.selectedOutput(context)
                         active.forEach { track ->
                             val player = candidates.getValue(track.id)
-                            val localPosition = (startPositionMs - track.startMs + track.sourceOffsetMs).coerceAtLeast(0L)
+                            val localPosition = (startPositionMs - track.startMs).coerceAtLeast(0L) + track.sourceOffsetMs
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 player.setPreferredDevice(outputDevice)
                             }
