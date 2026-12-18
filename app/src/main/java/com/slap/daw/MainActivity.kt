@@ -17,12 +17,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,55 +55,60 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SlapApp() {
+    val context = LocalContext.current
+    val initialProject = remember { ProjectPreferences.load(context) }
+    val screenStateHolder = rememberSaveableStateHolder()
+
     var page by rememberSaveable { mutableStateOf("ARRANGEMENT") }
     var playing by rememberSaveable { mutableStateOf(false) }
     var recording by rememberSaveable { mutableStateOf(false) }
     var selectedTrack by rememberSaveable { mutableIntStateOf(0) }
-    var projectName by rememberSaveable { mutableStateOf("MIDNIGHT DEMO") }
-    var bpm by rememberSaveable { mutableIntStateOf(124) }
-    var meter by rememberSaveable { mutableStateOf("4/4") }
-    var keySignature by rememberSaveable { mutableStateOf("F MIN") }
+    var projectName by rememberSaveable { mutableStateOf(initialProject.name) }
+    var bpm by rememberSaveable { mutableIntStateOf(initialProject.bpm) }
+    var meter by rememberSaveable { mutableStateOf(initialProject.meter) }
+    var keySignature by rememberSaveable { mutableStateOf(initialProject.keySignature) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(projectName, bpm, meter, keySignature) {
+        ProjectPreferences.save(context, ProjectMetadata(projectName, bpm, meter, keySignature))
+    }
     LaunchedEffect(playing, recording) {
         while (playing || recording) {
             delay(1000L)
             elapsedSeconds += 1
         }
     }
+
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val wide = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Header(wide, projectName) { showSettings = true }
-            Transport(playing, recording, { playing = !playing; if (playing) recording = false }, { recording = !recording; if (recording) playing = false }, { playing = false; recording = false; elapsedSeconds = 0 }, { playing = false; recording = false }, bpm, meter, keySignature, elapsedSeconds, wide) { showSettings = true }
+            Transport(
+                playing, recording,
+                { playing = !playing; if (playing) recording = false },
+                { recording = !recording; if (recording) playing = false },
+                { playing = false; recording = false; elapsedSeconds = 0 },
+                { playing = false; recording = false },
+                bpm, meter, keySignature, elapsedSeconds, wide
+            ) { showSettings = true }
+
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo(projectName, meter, keySignature)
-                        when (page) {
-                            "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
-                            "SESSION" -> SessionView(Modifier.weight(1f))
-                            "PIANO ROLL" -> PianoRollView(keySignature, Modifier.weight(1f))
-                            "MIXER" -> MixerView(Modifier.weight(1f))
-                            "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
-                            "EFFECTS" -> EffectsView(Modifier.weight(1f))
-                            else -> BrowserView(Modifier.weight(1f))
+                        screenStateHolder.SaveableStateProvider(page) {
+                            WorkspacePage(page, selectedTrack, keySignature, Modifier.weight(1f)) { selectedTrack = it }
                         }
                     }
                 }
             } else {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
                 ProjectInfo(projectName, meter, keySignature)
-                when (page) {
-                    "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
-                    "SESSION" -> SessionView(Modifier.weight(1f))
-                    "PIANO ROLL" -> PianoRollView(keySignature, Modifier.weight(1f))
-                    "MIXER" -> MixerView(Modifier.weight(1f))
-                    "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
-                    "EFFECTS" -> EffectsView(Modifier.weight(1f))
-                    else -> BrowserView(Modifier.weight(1f))
+                screenStateHolder.SaveableStateProvider(page) {
+                    WorkspacePage(page, selectedTrack, keySignature, Modifier.weight(1f)) { selectedTrack = it }
                 }
             }
             Footer(wide)
@@ -119,6 +126,25 @@ fun SlapApp() {
                 onClose = { showSettings = false }
             )
         }
+    }
+}
+
+@Composable
+private fun WorkspacePage(
+    page: String,
+    selectedTrack: Int,
+    keySignature: String,
+    modifier: Modifier = Modifier,
+    onTrackSelect: (Int) -> Unit
+) {
+    when (page) {
+        "ARRANGEMENT" -> ArrangementView(selectedTrack, modifier) { onTrackSelect(it) }
+        "SESSION" -> SessionView(modifier)
+        "PIANO ROLL" -> PianoRollView(keySignature, modifier)
+        "MIXER" -> MixerView(modifier)
+        "INSTRUMENTS" -> InstrumentsView(modifier)
+        "EFFECTS" -> EffectsView(modifier)
+        else -> BrowserView(modifier)
     }
 }
 
