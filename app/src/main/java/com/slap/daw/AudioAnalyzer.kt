@@ -234,6 +234,7 @@ object AudioAnalyzer {
         }
         val mean = onset.average().toFloat()
         for (i in onset.indices) onset[i] = max(0f, onset[i] - mean * 0.35f)
+        if (onset.none { it > 0.00001f }) return 0
 
         val secondsPerHop = hop.toDouble() / sampleRate
         val minLag = (60.0 / 190.0 / secondsPerHop).roundToInt().coerceAtLeast(1)
@@ -296,6 +297,8 @@ object AudioAnalyzer {
             if (segments >= 22) break
         }
 
+        val chromaTotal = chroma.sum()
+        if (chromaTotal < 0.0001) return "—" to 0f
         val chromaMean = chroma.average()
         for (i in chroma.indices) chroma[i] = max(0.0, chroma[i] - chromaMean * 0.25)
 
