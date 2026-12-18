@@ -574,9 +574,12 @@ object VoiceSessionPlayer {
             val elapsed = (positionMs - track.startMs).coerceAtLeast(0L)
             val duration = track.durationMs.coerceAtLeast(1L)
             val progress = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            val fadeIn = if (track.fadeInMs > 0L) (elapsed.toFloat() / track.fadeInMs).coerceIn(0f, 1f) else 1f
+            val fadeInProgress = if (track.fadeInMs > 0L) (elapsed.toFloat() / track.fadeInMs).coerceIn(0f, 1f) else 1f
             val remaining = (duration - elapsed).coerceAtLeast(0L)
-            val fadeOut = if (track.fadeOutMs > 0L) (remaining.toFloat() / track.fadeOutMs).coerceIn(0f, 1f) else 1f
+            val fadeOutProgress = if (track.fadeOutMs > 0L) (remaining.toFloat() / track.fadeOutMs).coerceIn(0f, 1f) else 1f
+            // Equal-power style curves are smoother and easier to hear than a linear volume ramp.
+            val fadeIn = kotlin.math.sin(fadeInProgress * (Math.PI.toFloat() / 2f))
+            val fadeOut = kotlin.math.sin(fadeOutProgress * (Math.PI.toFloat() / 2f))
             val middleGain = Math.pow(10.0, track.gainPointDb.coerceIn(-12f, 6f).toDouble() / 20.0).toFloat()
             val pointGain = if (progress <= .5f) 1f + (middleGain - 1f) * (progress * 2f)
                 else middleGain + (1f - middleGain) * ((progress - .5f) * 2f)
