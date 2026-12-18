@@ -1,10 +1,16 @@
 package com.slap.daw
 
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import java.io.File
 import java.util.Base64
+import java.util.UUID
 
 data class VoiceTrack(
     val id: String,
@@ -14,20 +20,19 @@ data class VoiceTrack(
     val durationMs: Long = 0L,
     val waveform: String = "",
     val volume: Float = 1f,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    val startMs: Long = 0L,
+    val laneId: String = id
 ) {
     fun peaks(): List<Float> = waveform.split(",")
         .mapNotNull { it.toFloatOrNull() }
         .map { it.coerceIn(0f, 1f) }
 
     companion object {
-        fun create(file: File, role: String, title: String = file.name): VoiceTrack =
-            VoiceTrack(
-                id = System.currentTimeMillis().toString() + "_" + file.name.hashCode().toString(),
-                title = title,
-                path = file.absolutePath,
-                role = role
-            )
+        fun create(file: File, role: String, title: String = file.name): VoiceTrack {
+            val id = UUID.randomUUID().toString()
+            return VoiceTrack(id = id, title = title, path = file.absolutePath, role = role, laneId = id)
+        }
     }
 }
 
@@ -45,7 +50,7 @@ object VoiceProjectStore {
             ?: emptyList()
     }
 
-    fun save(context: Context, tracks: List<VoiceTrack>, bpm: Int, key: String, confidence: Float) {
+    fun save(context: Context, tracks: List<VoiceTrack>, tempo: Int) {
         val encoded = tracks.joinToString("\n") { track ->
             listOf(
                 track.id,
@@ -55,7 +60,9 @@ object VoiceProjectStore {
                 track.durationMs.toString(),
                 track.volume.coerceIn(0f, 1f).toString(),
                 if (track.muted) "1" else "0",
-                track.waveform
+                track.waveform,
+                track.startMs.coerceAtLeast(0L).toString(),
+                track.laneId
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
@@ -63,35 +70,32 @@ object VoiceProjectStore {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString("tracks", encoded)
-            .putInt("bpm", bpm.coerceIn(0, 240))
-            .putString("musical_key", key)
-            .putFloat("key_confidence", confidence.coerceIn(0f, 1f))
+            .putInt("tempo", tempo.coerceIn(40, 240))
             .apply()
     }
 
-    fun loadAnalysis(context: Context): Triple<Int, String, Float> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Triple(
-            prefs.getInt("bpm", 0).coerceIn(0, 240),
-            prefs.getString("musical_key", "—") ?: "—",
-            prefs.getFloat("key_confidence", 0f).coerceIn(0f, 1f)
-        )
+    fun loadTempo(context: Context): Int {
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt("tempo", 120).coerceIn(40, 240)
     }
 
     private fun decode(line: String): VoiceTrack? {
         return try {
             val parts = line.split("|")
-            if (parts.size != 8) return null
+            if (parts.size != 8 && parts.size != 10) return null
             val values = parts.map { String(decoder.decode(it), Charsets.UTF_8) }
+            val id = values[0]
             VoiceTrack(
-                id = values[0],
+                id = id,
                 title = values[1],
                 path = values[2],
                 role = values[3],
                 durationMs = (values[4].toLongOrNull() ?: 0L).coerceAtLeast(0L),
                 volume = (values[5].toFloatOrNull() ?: 1f).coerceIn(0f, 1f),
                 muted = values[6] == "1",
-                waveform = values[7]
+                waveform = values[7],
+                startMs = if (values.size == 10) (values[8].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
+                laneId = if (values.size == 10) values[9] else id
             )
         } catch (_: Exception) {
             null
@@ -99,43 +103,129 @@ object VoiceProjectStore {
     }
 }
 
+/** Connected Android audio input/output devices. A null device ID restores Android automatic routing. */
+object AudioRouteManager {
+    private const val PREFS = "slap_audio_routes"
+    private const val INPUT_ID = "input_device_id"
+    private const val OUTPUT_ID = "output_device_id"
+
+    fun inputDevices(context: Context): List<AudioDeviceInfo> {
+        val manager = context.getSystemService(AudioManager::class.java)
+        return try {
+            manager.getDevices(AudioManager.GET_DEVICES_INPUTS).filter { it.isSource }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun outputDevices(context: Context): List<AudioDeviceInfo> {
+        val manager = context.getSystemService(AudioManager::class.java)
+        return try {
+            manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.isSink }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun selectedInputId(context: Context): Int? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (prefs.contains(INPUT_ID)) prefs.getInt(INPUT_ID, -1).takeIf { it > 0 } else null
+    }
+
+    fun selectedOutputId(context: Context): Int? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (prefs.contains(OUTPUT_ID)) prefs.getInt(OUTPUT_ID, -1).takeIf { it > 0 } else null
+    }
+
+    fun saveInput(context: Context, id: Int?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (id == null) remove(INPUT_ID) else putInt(INPUT_ID, id)
+        }.apply()
+    }
+
+    fun saveOutput(context: Context, id: Int?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (id == null) remove(OUTPUT_ID) else putInt(OUTPUT_ID, id)
+        }.apply()
+    }
+
+    fun selectedInput(context: Context): AudioDeviceInfo? {
+        val id = selectedInputId(context) ?: return null
+        return inputDevices(context).firstOrNull { it.id == id }
+    }
+
+    fun selectedOutput(context: Context): AudioDeviceInfo? {
+        val id = selectedOutputId(context) ?: return null
+        return outputDevices(context).firstOrNull { it.id == id }
+    }
+
+    fun deviceName(device: AudioDeviceInfo): String {
+        val name = try { device.productName?.toString()?.takeIf { it.isNotBlank() } } catch (_: Exception) { null }
+        val kind = when (device.type) {
+            AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Встроенный микрофон"
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Динамик планшета"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Проводная гарнитура"
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Проводные наушники"
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth-гарнитура"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth-аудио"
+            AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-аудиоустройство"
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "USB-гарнитура"
+            AudioDeviceInfo.TYPE_HDMI -> "HDMI-аудио"
+            AudioDeviceInfo.TYPE_LINE_ANALOG -> "Аналоговый линейный выход"
+            AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Цифровой линейный выход"
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Разговорный динамик"
+            else -> "Аудиоустройство"
+        }
+        return if (name != null && !name.equals(kind, ignoreCase = true)) "$kind · $name" else kind
+    }
+}
+
 /**
- * Schedules all prepared tracks to start together. Playback is best-effort
- * synchronized by Android MediaPlayer, not sample-accurate.
+ * MediaPlayer still uses Android's platform decoder and clock. This supports seeking and
+ * timeline offsets, but does not promise sample-accurate inter-track synchronization.
  */
 object VoiceSessionPlayer {
     private val lock = Any()
+    private val handler = Handler(Looper.getMainLooper())
     private val players = linkedMapOf<String, MediaPlayer>()
     private val pendingPlayers = mutableListOf<MediaPlayer>()
+    private val scheduledStarts = mutableListOf<Runnable>()
     private var generation = 0
     @Volatile private var playing = false
     @Volatile private var startedAtMs = 0L
+    @Volatile private var sessionStartPositionMs = 0L
 
     fun isPlaying(): Boolean = playing
 
     fun positionMs(): Long {
-        if (!playing) return 0L
-        return (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
+        if (!playing) return sessionStartPositionMs
+        return (sessionStartPositionMs + SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
     }
 
-    fun play(tracks: List<VoiceTrack>, onStarted: (Boolean) -> Unit) {
+    fun play(context: Context, tracks: List<VoiceTrack>, startPositionMs: Long, onStarted: (Boolean) -> Unit) {
         stop()
-        val active = tracks.filter { !it.muted && File(it.path).isFile }
+        val active = tracks.filter { track ->
+            !track.muted &&
+                File(track.path).isFile &&
+                (track.durationMs <= 0L || startPositionMs < track.startMs + track.durationMs)
+        }
+        val token = synchronized(lock) {
+            ++generation
+            sessionStartPositionMs = startPositionMs.coerceAtLeast(0L)
+            tokenValue()
+        }
         if (active.isEmpty()) {
             synchronized(lock) {
-                playing = true
                 startedAtMs = SystemClock.elapsedRealtime()
+                playing = true
             }
             onStarted(true)
             return
         }
 
-        val token = synchronized(lock) { ++generation }
         val candidates = active.associate { it.id to MediaPlayer() }
         synchronized(lock) { pendingPlayers.addAll(candidates.values) }
-
         var preparedCount = 0
-        var completionCount = 0
         var failed = false
         var preparationFinished = false
 
@@ -147,9 +237,7 @@ object VoiceSessionPlayer {
                     else -> {
                         preparationFinished = true
                         pendingPlayers.removeAll(candidates.values.toSet())
-                        if (failed) {
-                            -1
-                        } else {
+                        if (failed) -1 else {
                             players.clear()
                             players.putAll(candidates)
                             startedAtMs = SystemClock.elapsedRealtime()
@@ -163,7 +251,28 @@ object VoiceSessionPlayer {
             when (outcome) {
                 1 -> {
                     try {
-                        candidates.values.forEach { it.start() }
+                        val outputDevice = AudioRouteManager.selectedOutput(context)
+                        active.forEach { track ->
+                            val player = candidates.getValue(track.id)
+                            val localPosition = (startPositionMs - track.startMs).coerceAtLeast(0L)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                player.setPreferredDevice(outputDevice)
+                            }
+                            if (localPosition > 0L) player.seekTo(localPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                            val delayMs = (track.startMs - startPositionMs).coerceAtLeast(0L)
+                            if (delayMs == 0L) {
+                                player.start()
+                            } else {
+                                val task = Runnable {
+                                    val allowed = synchronized(lock) { token == generation && playing }
+                                    if (allowed) {
+                                        try { player.start() } catch (_: IllegalStateException) { }
+                                    }
+                                }
+                                synchronized(lock) { scheduledStarts.add(task) }
+                                handler.postDelayed(task, delayMs)
+                            }
+                        }
                         onStarted(true)
                     } catch (_: Exception) {
                         stop()
@@ -182,21 +291,10 @@ object VoiceSessionPlayer {
             val player = candidates.getValue(track.id)
             try {
                 val gain = track.volume.coerceIn(0f, 1f)
-                player.setVolume(gain, gain)
+                player.setVolume(if (track.muted) 0f else gain, if (track.muted) 0f else gain)
                 player.setOnPreparedListener {
                     preparedCount += 1
                     finishPreparation()
-                }
-                player.setOnCompletionListener {
-                    val allFinished = synchronized(lock) {
-                        if (token != generation) {
-                            false
-                        } else {
-                            completionCount += 1
-                            completionCount >= active.size
-                        }
-                    }
-                    if (allFinished) playing = false
                 }
                 player.setOnErrorListener { _, _, _ ->
                     failed = true
@@ -214,12 +312,22 @@ object VoiceSessionPlayer {
         }
     }
 
+    private fun tokenValue(): Int = generation
+
     fun setTrackVolume(id: String, volume: Float, muted: Boolean) {
         synchronized(lock) {
             val gain = if (muted) 0f else volume.coerceIn(0f, 1f)
-            try {
-                players[id]?.setVolume(gain, gain)
-            } catch (_: IllegalStateException) {
+            try { players[id]?.setVolume(gain, gain) } catch (_: IllegalStateException) { }
+        }
+    }
+
+    fun setOutputDevice(context: Context, id: Int?) {
+        val device = if (id == null) null else AudioRouteManager.outputDevices(context).firstOrNull { it.id == id }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            synchronized(lock) {
+                players.values.forEach { player ->
+                    try { player.setPreferredDevice(device) } catch (_: Exception) { }
+                }
             }
         }
     }
@@ -229,6 +337,8 @@ object VoiceSessionPlayer {
             generation += 1
             playing = false
             startedAtMs = 0L
+            scheduledStarts.forEach(handler::removeCallbacks)
+            scheduledStarts.clear()
             val copy = (players.values + pendingPlayers).distinct()
             players.clear()
             pendingPlayers.clear()
@@ -240,14 +350,9 @@ object VoiceSessionPlayer {
     private fun safeRelease(player: MediaPlayer) {
         try {
             player.setOnPreparedListener(null)
-            player.setOnCompletionListener(null)
             player.setOnErrorListener(null)
             if (player.isPlaying) player.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            player.release()
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) { }
+        try { player.release() } catch (_: Exception) { }
     }
 }
