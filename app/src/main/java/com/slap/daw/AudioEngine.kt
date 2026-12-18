@@ -16,6 +16,13 @@ import kotlin.math.sin
  * It is deliberately separate from Compose so the future sequencer can feed
  * the same mixer without tying DSP work to UI recomposition.
  */
+data class MidiSequenceNote(
+    val midiNote: Int,
+    val step: Int,
+    val velocity: Int = 100,
+    val durationSteps: Int = 1
+)
+
 object AudioEngine {
     private const val SAMPLE_RATE = 48_000
     private const val CHANNELS = 2
@@ -27,7 +34,8 @@ object AudioEngine {
         var phase: Double = 0.0,
         var amplitude: Double = 0.0,
         var ageSamples: Int = 0,
-        val durationSamples: Int
+        val durationSamples: Int,
+        val velocityScale: Double = 1.0
     ) {
         var releasing: Boolean = false
     }
@@ -38,6 +46,9 @@ object AudioEngine {
     @Volatile private var running = false
     @Volatile private var metronomeBpm = 0
     @Volatile private var beatsPerBar = 4
+    @Volatile private var sequencerActive = false
+    @Volatile private var sequenceRevision = 0
+    private var sequenceNotes: List<MidiSequenceNote> = emptyList()
 
     private var audioTrack: AudioTrack? = null
     private var renderThread: Thread? = null
@@ -50,6 +61,25 @@ object AudioEngine {
 
     fun stopMetronome() {
         metronomeBpm = 0
+    }
+
+    fun startSequencer(notes: List<MidiSequenceNote>, bpm: Int, meter: String) {
+        synchronized(lock) {
+            sequenceNotes = notes.filter { it.step in 0..15 && it.midiNote in 24..108 }
+            metronomeBpm = bpm.coerceIn(40, 240)
+            beatsPerBar = meter.substringBefore("/").toIntOrNull()?.coerceIn(1, 12) ?: 4
+            sequencerActive = true
+            sequenceRevision += 1
+        }
+        ensureStarted()
+    }
+
+    fun stopSequencer() {
+        synchronized(lock) {
+            sequencerActive = false
+            sequenceNotes = emptyList()
+            sequenceRevision += 1
+        }
     }
 
     /**
@@ -73,6 +103,9 @@ object AudioEngine {
         val threadToStop: Thread?
         synchronized(lock) {
             metronomeBpm = 0
+            sequencerActive = false
+            sequenceNotes = emptyList()
+            sequenceRevision += 1
             voices.clear()
             running = false
             trackToRelease = audioTrack
@@ -146,6 +179,9 @@ object AudioEngine {
         var clickFrequency = 1400.0
         var beatIndex = 0
         var idleFrames = 0L
+        var localSequenceRevision = -1
+        var nextSequenceFrame = 0L
+        var sequenceStep = 0
 
         try {
             while (running) {
@@ -153,6 +189,34 @@ object AudioEngine {
                 synchronized(lock) {
                     for (frame in 0 until FRAMES_PER_BLOCK) {
                         var sample = 0.0
+                        if (sequencerActive) {
+                            if (localSequenceRevision != sequenceRevision) {
+                                localSequenceRevision = sequenceRevision
+                                nextSequenceFrame = absoluteFrame
+                                sequenceStep = 0
+                            }
+                            val tempoForSequence = metronomeBpm.coerceAtLeast(40)
+                            val framesPerStep = max(1L, (SAMPLE_RATE * 60.0 / tempoForSequence / 4.0).toLong())
+                            if (absoluteFrame >= nextSequenceFrame) {
+                                sequenceNotes.forEach { note ->
+                                    if (note.step == sequenceStep) {
+                                        val frequency = 440.0 * 2.0.pow((note.midiNote - 69) / 12.0)
+                                        val duration = (framesPerStep * note.durationSteps.coerceIn(1, 16) * 0.88).toInt()
+                                        voices[note.midiNote] = Voice(
+                                            frequency = frequency,
+                                            durationSamples = duration,
+                                            velocityScale = note.velocity.coerceIn(1, 127) / 127.0
+                                        )
+                                    }
+                                }
+                                val stepsInBar = (beatsPerBar * 4).coerceIn(4, 48)
+                                sequenceStep = (sequenceStep + 1) % stepsInBar
+                                nextSequenceFrame += framesPerStep
+                            }
+                        } else {
+                            localSequenceRevision = sequenceRevision
+                        }
+
                         val iterator = voices.entries.iterator()
                         while (iterator.hasNext()) {
                             val voice = iterator.next().value
@@ -167,7 +231,7 @@ object AudioEngine {
 
                             voice.phase += TWO_PI * voice.frequency / SAMPLE_RATE
                             if (voice.phase >= TWO_PI) voice.phase -= TWO_PI
-                            sample += sin(voice.phase) * voice.amplitude * 0.16
+                            sample += sin(voice.phase) * voice.amplitude * 0.16 * voice.velocityScale
                             voice.ageSamples += 1
                             if (voice.releasing && voice.amplitude <= 0.0005) iterator.remove()
                         }
@@ -206,11 +270,11 @@ object AudioEngine {
                 val written = track.write(output, 0, output.size, AudioTrack.WRITE_BLOCKING)
                 if (written < 0) break
 
-                val active = synchronized(lock) { voices.isNotEmpty() || metronomeBpm > 0 }
+                val active = synchronized(lock) { voices.isNotEmpty() || metronomeBpm > 0 || sequencerActive }
                 idleFrames = if (active || blockHasSound) 0 else idleFrames + FRAMES_PER_BLOCK
                 if (idleFrames > SAMPLE_RATE * 2L) {
                     val canExit = synchronized(lock) {
-                        if (voices.isEmpty() && metronomeBpm == 0) {
+                        if (voices.isEmpty() && metronomeBpm == 0 && !sequencerActive) {
                             running = false
                             true
                         } else false
