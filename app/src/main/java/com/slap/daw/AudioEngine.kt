@@ -87,6 +87,12 @@ object AudioEngine {
         ensureStarted()
     }
 
+    fun updateSequence(notes: List<MidiSequenceNote>) {
+        synchronized(lock) {
+            sequenceNotes = notes.filter { it.step in 0..15 && it.midiNote in 24..108 }
+        }
+    }
+
     fun stopSequencer() {
         synchronized(lock) {
             sequencerActive = false
