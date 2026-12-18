@@ -169,6 +169,14 @@ fun SlapApp() {
 
     fun startPlayback(alsoRecord: Boolean) {
         if (busy || recording) return
+        if (alsoRecord && tracks.none { it.role == "BEAT" && !it.muted }) {
+            status = if (tracks.any { it.role == "BEAT" }) {
+                "СНАЧАЛА ВКЛЮЧИ ДОРОЖКУ БИТА"
+            } else {
+                "СНАЧАЛА ИМПОРТИРУЙ БИТ"
+            }
+            return
+        }
         if (alsoRecord) {
             takeBeforeRecording = AudioRecorder.latestRecording(context)?.absolutePath
             status = "ЗАПУСК СЕССИИ..."
