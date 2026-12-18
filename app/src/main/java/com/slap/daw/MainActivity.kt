@@ -953,6 +953,14 @@ private fun EffectsView(modifier: Modifier = Modifier) {
     }
     var rackStatus by rememberSaveable { mutableStateOf("INSERT CHAIN READY") }
 
+    LaunchedEffect(names.toList(), enabled.toList(), mix.toList()) {
+        AudioEngine.setEffects(
+            names.mapIndexed { index, name ->
+                AudioEffectSetting(name, enabled.getOrElse(index) { false }, mix.getOrElse(index) { 0f })
+            }
+        )
+    }
+
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
         .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("EFFECTS RACK", "INSERT CHAIN  /  " + names.size + " SLOTS")
