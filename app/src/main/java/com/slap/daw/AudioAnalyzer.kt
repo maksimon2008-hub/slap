@@ -319,7 +319,7 @@ object AudioAnalyzer {
                 if (score > best) {
                     second = best
                     best = score
-                    bestName = names[root] + " " + mode
+                    bestName = names[root] + " " + if (mode == "major") "мажор" else "минор"
                 } else if (score > second) {
                     second = score
                 }
