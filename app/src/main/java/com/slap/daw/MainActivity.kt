@@ -1,8 +1,15 @@
 package com.slap.daw
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,16 +18,21 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,12 +45,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +80,7 @@ private val RecordRed = Color(0xFFFF6570)
 private val BeatColor = Color(0xFFB7F36B)
 private val VocalColor = Color(0xFF72C6D9)
 private val ImportColor = Color(0xFFB59BE8)
+private const val KEY_BPM_URL = "https://vocalremover.org/key-bpm-finder"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,20 +93,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SlapApp() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val initialTracks = remember { VoiceProjectStore.load(context) }
-    val initialAnalysis = remember { VoiceProjectStore.loadAnalysis(context) }
-    val tracks = remember { initialTracks.toMutableStateList() }
+    val tracks = remember { VoiceProjectStore.load(context).toMutableStateList() }
 
-    var bpm by remember { mutableIntStateOf(initialAnalysis.first) }
-    var musicalKey by remember { mutableStateOf(initialAnalysis.second) }
-    var keyConfidence by remember { mutableFloatStateOf(initialAnalysis.third) }
+    var tempo by remember { mutableIntStateOf(VoiceProjectStore.loadTempo(context)) }
+    var cursorMs by remember { mutableLongStateOf(0L) }
+    var playheadMs by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    var status by remember { mutableStateOf("ИМПОРТИРУЙ БИТ ДЛЯ НАЧАЛА") }
     var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("ИМПОРТИРУЙ БИТ ДЛЯ НАЧАЛА") }
+    var selectedClipId by remember { mutableStateOf<String?>(null) }
+    var showTempoDialog by remember { mutableStateOf(false) }
+    var showMixerDialog by remember { mutableStateOf(false) }
+    var showChannelDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var takeStartMs by remember { mutableLongStateOf(0L) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -92,39 +120,21 @@ fun SlapApp() {
             scope.launch {
                 busy = true
                 status = "ИМПОРТ АУДИО..."
-                val imported = withContext(Dispatchers.IO) {
-                    AudioLibrary.importAudio(context, uri)
-                }
+                val imported = withContext(Dispatchers.IO) { AudioLibrary.importAudio(context, uri) }
                 if (imported == null) {
-                    status = "ОШИБКА ИМПОРТА  /  ФОРМАТ НЕ ПОДДЕРЖИВАЕТСЯ"
+                    status = "ОШИБКА ИМПОРТА / ФОРМАТ НЕ ПОДДЕРЖИВАЕТСЯ"
                 } else {
-                    status = "АНАЛИЗ БИТА..."
-                    val analysis = withContext(Dispatchers.Default) {
-                        AudioAnalyzer.analyze(imported)
-                    }
+                    status = "ПОДГОТОВКА ВОЛНОВОЙ ФОРМЫ..."
+                    val analysis = withContext(Dispatchers.Default) { AudioAnalyzer.analyze(imported) }
                     val role = if (tracks.none { it.role == "BEAT" }) "BEAT" else "AUDIO"
-                    if (role == "BEAT") {
-                        bpm = 0
-                        musicalKey = "—"
-                        keyConfidence = 0f
-                    }
-                    val title = if (role == "BEAT") "БИТ  /  " + imported.name else imported.name
+                    val title = if (role == "BEAT") "БИТ / " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
                         durationMs = analysis?.durationMs ?: AudioAnalyzer.durationMs(imported) ?: 0L,
                         waveform = analysis?.waveform ?: ""
                     )
                     tracks.add(track)
-                    if (role == "BEAT" && analysis != null) {
-                        bpm = analysis.bpm
-                        musicalKey = analysis.musicalKey
-                        keyConfidence = analysis.confidence
-                        status = "БИТ ГОТОВ  /  АНАЛИЗ ЗАВЕРШЁН"
-                    } else if (role == "BEAT") {
-                        status = "БИТ ИМПОРТИРОВАН  /  АНАЛИЗ НЕДОСТУПЕН"
-                    } else {
-                        status = "АУДИОДОРОЖКА ДОБАВЛЕНА"
-                    }
-                    VoiceProjectStore.save(context, tracks, bpm, musicalKey, keyConfidence)
+                    status = if (role == "BEAT") "БИТ ДОБАВЛЕН" else "АУДИОДОРОЖКА ДОБАВЛЕНА"
+                    VoiceProjectStore.save(context, tracks, tempo)
                 }
                 busy = false
             }
@@ -133,33 +143,59 @@ fun SlapApp() {
 
     fun stopSession() {
         val wasRecording = recording
+        val stoppedAt = if (playing || recording) VoiceSessionPlayer.positionMs() else cursorMs
+        if (stoppedAt > 0L) {
+            cursorMs = stoppedAt
+            playheadMs = stoppedAt
+        }
         recording = false
         playing = false
         VoiceSessionPlayer.stop()
         if (wasRecording) {
             busy = true
-            status = "СОХРАНЯЮ ВОКАЛЬНЫЙ ДУБЛЬ..."
+            status = "СОХРАНЯЮ ВОКАЛЬНЫЙ КЛИП..."
             AudioRecorder.stop()
             scope.launch {
-                while (AudioRecorder.isFinalizing) delay(60L)
+                while (AudioRecorder.isFinalizing) delay(50L)
                 val latest = AudioRecorder.latestRecording(context)
                 if (latest != null && latest.absolutePath != takeBeforeRecording) {
-                    status = "АНАЛИЗ ВОКАЛЬНОГО ДУБЛЯ..."
-                    val analysis = withContext(Dispatchers.Default) {
-                        AudioAnalyzer.analyze(latest)
+                    status = "СТРОЮ ВОЛНОВУЮ ФОРМУ..."
+                    val analysis = withContext(Dispatchers.Default) { AudioAnalyzer.analyze(latest) }
+                    val duration = analysis?.durationMs ?: AudioAnalyzer.durationMs(latest) ?: (stoppedAt - takeStartMs)
+                    val clipEnd = takeStartMs + duration.coerceAtLeast(1L)
+                    val vocalLanes = tracks.filter { it.role == "VOCAL" }.groupBy { it.laneId }
+                    val freeLane = vocalLanes.entries.firstOrNull { entry ->
+                        entry.value.none { existing ->
+                            val existingEnd = existing.startMs + existing.durationMs
+                            takeStartMs < existingEnd && clipEnd > existing.startMs
+                        }
                     }
-                    val duration = analysis?.durationMs ?: AudioAnalyzer.durationMs(latest) ?: elapsedMs
-                    tracks.add(
-                        VoiceTrack.create(
-                            latest,
-                            "VOCAL",
-                            "VOCAL " + (tracks.count { it.role == "VOCAL" } + 1).toString().padStart(2, '0')
-                        ).copy(durationMs = duration, waveform = analysis?.waveform ?: "")
+                    val laneId = freeLane?.key ?: ("vocal_lane_" + System.nanoTime().toString())
+                    val laneNumber = if (freeLane != null) {
+                        vocalLanes.keys.indexOf(freeLane.key) + 1
+                    } else {
+                        vocalLanes.size + 1
+                    }
+                    val clip = VoiceTrack.create(
+                        latest,
+                        "VOCAL",
+                        "ВОКАЛ " + laneNumber.toString().padStart(2, '0')
+                    ).copy(
+                        durationMs = duration,
+                        waveform = analysis?.waveform ?: "",
+                        startMs = takeStartMs,
+                        laneId = laneId
                     )
-                    status = "ВОКАЛЬНЫЙ ДУБЛЬ СОХРАНЁН"
-                    VoiceProjectStore.save(context, tracks, bpm, musicalKey, keyConfidence)
+                    tracks.add(clip)
+                    selectedClipId = clip.id
+                    status = if (freeLane == null && vocalLanes.isNotEmpty()) {
+                        "КЛИП СОХРАНЁН НА НОВОЙ ДОРОЖКЕ: КОНФЛИКТ ПО ВРЕМЕНИ"
+                    } else {
+                        "ВОКАЛЬНЫЙ КЛИП СОХРАНЁН В ДОРОЖКУ"
+                    }
+                    VoiceProjectStore.save(context, tracks, tempo)
                 } else {
-                    status = "НОВЫЙ ДУБЛЬ НЕ СОХРАНЁН"
+                    status = "НОВЫЙ КЛИП НЕ СОХРАНЁН"
                 }
                 busy = false
             }
@@ -168,40 +204,37 @@ fun SlapApp() {
         }
     }
 
-    fun startPlayback(alsoRecord: Boolean) {
+    fun startSession(alsoRecord: Boolean) {
         if (busy || recording) return
         if (alsoRecord && tracks.none { it.role == "BEAT" && !it.muted }) {
-            status = if (tracks.any { it.role == "BEAT" }) {
-                "СНАЧАЛА ВКЛЮЧИ ДОРОЖКУ БИТА"
-            } else {
-                "СНАЧАЛА ИМПОРТИРУЙ БИТ"
-            }
+            status = if (tracks.any { it.role == "BEAT" }) "ВКЛЮЧИ ДОРОЖКУ БИТА" else "СНАЧАЛА ИМПОРТИРУЙ БИТ"
             return
         }
         if (alsoRecord) {
             takeBeforeRecording = AudioRecorder.latestRecording(context)?.absolutePath
-            status = "ЗАПУСК СЕССИИ..."
+            takeStartMs = cursorMs
+            status = "ПОДГОТОВКА К ЗАПИСИ..."
         } else {
-            status = "ЗАГРУЗКА ДОРОЖЕК..."
+            status = "ЗАГРУЗКА СЕССИИ..."
         }
-        VoiceSessionPlayer.play(tracks.toList()) { ready ->
+        VoiceSessionPlayer.play(context, tracks.toList(), cursorMs) { ready ->
             if (!ready) {
                 playing = false
                 recording = false
-                status = "НЕ УДАЛОСЬ ОТКРЫТЬ ДОРОЖКУ"
+                status = "НЕ УДАЛОСЬ ОТКРЫТЬ АУДИОДОРОЖКУ"
             } else {
                 playing = true
-                elapsedMs = 0L
+                playheadMs = cursorMs
                 if (alsoRecord) {
-                    val started = AudioRecorder.start(context)
+                    val started = AudioRecorder.start(context, AudioRouteManager.selectedInputId(context))
                     recording = started
-                    status = if (started) "ЗАПИСЬ ВОКАЛА  /  48 КГц" else "НЕ УДАЛОСЬ ЗАПУСТИТЬ МИКРОФОН"
+                    status = if (started) "ЗАПИСЬ ВОКАЛА / 48 КГЦ" else "НЕ УДАЛОСЬ ЗАПУСТИТЬ МИКРОФОН"
                     if (!started) {
                         playing = false
                         VoiceSessionPlayer.stop()
                     }
                 } else {
-                    status = "ВОСПРОИЗВЕДЕНИЕ СЕССИИ"
+                    status = "ВОСПРОИЗВЕДЕНИЕ С ПОЗИЦИИ КУРСОРА"
                 }
             }
         }
@@ -210,26 +243,26 @@ fun SlapApp() {
     val microphonePermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startPlayback(alsoRecord = true)
+        if (granted) startSession(alsoRecord = true)
         else status = "НЕТ РАЗРЕШЕНИЯ НА МИКРОФОН"
     }
 
-    LaunchedEffect(tracks.toList(), bpm, musicalKey, keyConfidence) {
-        VoiceProjectStore.save(context, tracks.toList(), bpm, musicalKey, keyConfidence)
+    LaunchedEffect(tracks.toList(), tempo) {
+        VoiceProjectStore.save(context, tracks.toList(), tempo)
     }
 
     LaunchedEffect(playing, recording) {
         while (playing || recording) {
             val position = VoiceSessionPlayer.positionMs()
-            if (position > 0L) elapsedMs = position
-            else if (recording) elapsedMs += 100L
-            delay(100L)
-            val longestTrack = tracks.maxOfOrNull { it.durationMs } ?: 0L
-            val mediaFinished = playing && !VoiceSessionPlayer.isPlaying()
-            val durationReached = longestTrack > 0L && elapsedMs >= longestTrack
-            if (playing && !recording && (mediaFinished || durationReached)) {
+            playheadMs = position
+            if (playing) cursorMs = position
+            delay(35L)
+            val endMs = tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
+            if (playing && !recording && endMs > 0L && position >= endMs) {
                 VoiceSessionPlayer.stop()
                 playing = false
+                cursorMs = endMs
+                playheadMs = endMs
                 status = "ВОСПРОИЗВЕДЕНИЕ ЗАВЕРШЕНО"
             }
         }
@@ -242,15 +275,30 @@ fun SlapApp() {
         }
     }
 
-    val importEnabled = !busy && !recording && !playing
-    val durationMs = maxOf(
-        tracks.maxOfOrNull { it.durationMs } ?: 0L,
-        elapsedMs,
-        30_000L
-    )
-    val barDurationMs = if (bpm > 0) 240_000.0 / bpm.toDouble() else 2_000.0
-    val bars = ((durationMs / barDurationMs).toInt() + 2).coerceIn(8, 128)
-    val timelineWidth = bars * 72
+    val audioManager = remember { context.getSystemService(AudioManager::class.java) }
+    var deviceRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(audioManager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                deviceRevision++
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                deviceRevision++
+            }
+        }
+        audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+    }
+
+    val onRecord = {
+        if (recording) {
+            stopSession()
+        } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startSession(alsoRecord = true)
+        } else {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -258,370 +306,405 @@ fun SlapApp() {
         )
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            VoiceHeader(status, busy, tracks.size)
+            TopToolbar(
+                tempo = tempo,
+                onTempo = { showTempoDialog = true },
+                onBpmKey = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KEY_BPM_URL)))
+                    } catch (_: Exception) {
+                        status = "НЕ НАЙДЕН БРАУЗЕР ДЛЯ ССЫЛКИ"
+                    }
+                },
+                onMixer = { showMixerDialog = true },
+                onSettings = { showSettingsDialog = true },
+                trackCount = tracks.size,
+                status = status
+            )
             VoiceTransport(
                 playing = playing,
                 recording = recording,
-                elapsedMs = elapsedMs,
-                enabled = !busy,
-                onRecord = {
-                    if (recording) {
-                        stopSession()
-                    } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        startPlayback(alsoRecord = true)
-                    } else {
-                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                busy = busy,
+                positionMs = playheadMs,
+                onRecord = onRecord,
+                onPlay = { if (playing || recording) stopSession() else startSession(alsoRecord = false) },
+                onStop = { stopSession() },
+                onBack = {
+                    val barMs = 240_000.0 / tempo.toDouble()
+                    cursorMs = (cursorMs - barMs.roundToInt()).coerceAtLeast(0L)
+                    playheadMs = cursorMs
+                    if (playing || recording) stopSession()
                 },
-                onPlay = {
-                    if (playing || recording) stopSession() else startPlayback(alsoRecord = false)
-                },
-                onStop = { stopSession() }
+                onForward = {
+                    val barMs = 240_000.0 / tempo.toDouble()
+                    cursorMs += barMs.roundToInt().toLong()
+                    playheadMs = cursorMs
+                    if (playing || recording) stopSession()
+                }
             )
-            BeatAnalysisCard(
-                bpm = bpm,
-                musicalKey = musicalKey,
-                confidence = keyConfidence,
-                hasBeat = tracks.any { it.role == "BEAT" },
-                onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
-            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Panel).border(1.dp, Line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("МАСШТАБ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                TextButton(onClick = { zoom = (zoom / 1.25f).coerceAtLeast(.4f) }) { Text("−", color = Lime, fontSize = 18.sp) }
+                Text((zoom * 100).roundToInt().toString() + "%", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { zoom = (zoom * 1.25f).coerceAtMost(5f) }) { Text("+", color = Lime, fontSize = 18.sp) }
+                Slider(
+                    value = zoom,
+                    onValueChange = { zoom = it },
+                    valueRange = .4f..5f,
+                    modifier = Modifier.widthIn(min = 90.dp, max = 220.dp).weight(1f),
+                    colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime, inactiveTrackColor = Line)
+                )
+                Text("СЕТКА  1/16", color = Muted, fontSize = 7.sp)
+            }
             ArrangementTimeline(
                 modifier = Modifier.weight(1f),
                 tracks = tracks,
-                bars = bars,
-                width = timelineWidth.dp,
-                bpm = bpm,
-                elapsedMs = elapsedMs,
-                onToggleMute = { target ->
-                    val index = tracks.indexOfFirst { it.id == target.id }
-                    if (index >= 0) {
-                        val updated = target.copy(muted = !target.muted)
-                        tracks[index] = updated
-                        VoiceSessionPlayer.setTrackVolume(updated.id, updated.volume, updated.muted)
+                tempo = tempo,
+                zoom = zoom,
+                cursorMs = cursorMs,
+                playheadMs = playheadMs,
+                selectedClipId = selectedClipId,
+                onCursorChange = { cursorMs = it.coerceAtLeast(0L); if (!playing && !recording) playheadMs = cursorMs },
+                onSelectClip = { selectedClipId = it },
+                onOpenChannel = { selectedClipId = it; showChannelDialog = true },
+                onMoveClip = { clip, deltaMs ->
+                    val snapMs = (60_000.0 / tempo.toDouble() / 4.0).roundToInt().coerceAtLeast(1)
+                    val moved = (clip.startMs + deltaMs).coerceAtLeast(0L)
+                    val snapped = ((moved.toDouble() / snapMs).roundToInt() * snapMs).toLong()
+                    val index = tracks.indexOfFirst { it.id == clip.id }
+                    if (index >= 0) tracks[index] = clip.copy(startMs = snapped)
+                    status = "КЛИП ПЕРЕМЕЩЁН ПО СЕТКЕ 1/16"
+                },
+                onToggleMute = { lane ->
+                    lane.forEach { clip ->
+                        val index = tracks.indexOfFirst { it.id == clip.id }
+                        if (index >= 0) {
+                            val updated = clip.copy(muted = !clip.muted)
+                            tracks[index] = updated
+                            VoiceSessionPlayer.setTrackVolume(updated.id, updated.volume, updated.muted)
+                        }
                     }
                 },
-                onVolumeChange = { target, value ->
-                    val index = tracks.indexOfFirst { it.id == target.id }
-                    if (index >= 0) {
-                        val updated = target.copy(volume = value)
-                        tracks[index] = updated
-                        VoiceSessionPlayer.setTrackVolume(updated.id, updated.volume, updated.muted)
-                    }
-                },
-                onDelete = { target ->
+                onDelete = { clip ->
                     if (playing || recording) {
                         status = "ОСТАНОВИ СЕССИЮ ПЕРЕД УДАЛЕНИЕМ"
                     } else {
-                        tracks.removeAll { it.id == target.id }
-                        if (target.role == "BEAT") {
-                            bpm = 0
-                            musicalKey = "—"
-                            keyConfidence = 0f
-                        }
-                        status = "ДОРОЖКА УДАЛЕНА"
+                        tracks.removeAll { it.id == clip.id }
+                        status = "КЛИП УДАЛЁН"
                     }
                 },
-                onImport = { if (importEnabled) importLauncher.launch(arrayOf("audio/*")) }
+                onImport = { if (!busy && !playing && !recording) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "SLAP  /  СТУДИЯ ЗАПИСИ ВОКАЛА  0.7.0",
-                    color = Muted,
-                    fontSize = 7.sp,
-                    letterSpacing = 1.sp
-                )
+                Text("SLAP  /  VOICE RECORDING STUDIO  0.8.0", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
                 Spacer(Modifier.weight(1f))
-                Text("ЗАПИСЬ ТРЕКОВ ПОВЕРХ ГОТОВОГО БИТА", color = Lime, fontSize = 7.sp)
+                Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
+        }
+    }
+
+    if (showTempoDialog) {
+        TempoDialog(
+            tempo = tempo,
+            onDismiss = { showTempoDialog = false },
+            onSave = {
+                tempo = it.coerceIn(40, 240)
+                VoiceProjectStore.save(context, tracks, tempo)
+                showTempoDialog = false
+            }
+        )
+    }
+    if (showMixerDialog) {
+        InfoDialog(
+            title = "МИКШЕР",
+            message = "Панель микшера появится в следующем этапе. Сейчас дорожки играют напрямую через MASTER.",
+            onDismiss = { showMixerDialog = false }
+        )
+    }
+    if (showChannelDialog) {
+        val clip = tracks.firstOrNull { it.id == selectedClipId }
+        InfoDialog(
+            title = "КАНАЛ МИКШЕРА",
+            message = (clip?.title ?: "Клип") + "\n\nКанал: MASTER (пока без назначения).\nНазначение INSERT-каналов появится вместе с микшером.",
+            onDismiss = { showChannelDialog = false }
+        )
+    }
+    if (showSettingsDialog) {
+        AudioSettingsDialog(
+            deviceRevision = deviceRevision,
+            onDeviceChanged = { deviceRevision++ },
+            onDismiss = { showSettingsDialog = false },
+            onOutputChanged = { id ->
+                AudioRouteManager.saveOutput(context, id)
+                VoiceSessionPlayer.setOutputDevice(context, id)
+                status = "ВЫХОДНОЕ УСТРОЙСТВО ОБНОВЛЕНО"
+            },
+            onInputChanged = { id ->
+                AudioRouteManager.saveInput(context, id)
+                status = "МИКРОФОН ОБНОВЛЁН"
+            }
+        )
+    }
+}
+
+@Composable
+private fun TopToolbar(
+    tempo: Int,
+    onTempo: () -> Unit,
+    onBpmKey: () -> Unit,
+    onMixer: () -> Unit,
+    onSettings: () -> Unit,
+    trackCount: Int,
+    status: String
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF1B3021), Panel, Color(0xFF0D1711))))
+            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier.size(39.dp).clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFF10281B)).border(1.dp, Color(0xFF214631), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("S", color = Lime, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("SLAP", color = White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.5.sp)
+            Text(trackCount.toString() + " ДОРОЖЕК  /  " + status, color = Muted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.weight(1f))
+        ToolbarButton("BPM " + tempo, onTempo, active = true)
+        ToolbarButton("BPM/KEY", onBpmKey)
+        ToolbarButton("MIXER", onMixer)
+        IconButton(onClick = onSettings, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Default.Settings, contentDescription = "Настройки аудио", tint = Lime)
         }
     }
 }
 
 @Composable
-private fun VoiceHeader(status: String, busy: Boolean, trackCount: Int) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(17.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF1B3021), Panel, Color(0xFF0D1711))))
-            .border(1.dp, Line, RoundedCornerShape(17.dp))
-            .padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Lime),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("S", color = Bg, fontSize = 28.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("SLAP", color = White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("СТУДИЯ ЗАПИСИ ВОКАЛА", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
-        }
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                if (busy) "ОБРАБОТКА" else trackCount.toString() + " АУДИОДОРОЖЕК",
-                color = Lime,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(status, color = Muted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun ToolbarButton(label: String, onClick: () -> Unit, active: Boolean = false) {
+    Text(
+        label,
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .background(if (active) Color(0xFF253A2B) else Panel2)
+            .border(1.dp, if (active) Lime.copy(alpha = .45f) else Line, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        color = if (active) Lime else White,
+        fontSize = 8.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = .4.sp
+    )
 }
 
 @Composable
 private fun VoiceTransport(
     playing: Boolean,
     recording: Boolean,
-    elapsedMs: Long,
-    enabled: Boolean,
+    busy: Boolean,
+    positionMs: Long,
     onRecord: () -> Unit,
     onPlay: () -> Unit,
-    onStop: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Panel).border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TransportPad(
-            label = if (recording) "СТОП REC" else "REC",
-            tint = RecordRed,
-            active = recording,
-            enabled = enabled,
-            onClick = onRecord,
-            symbol = "●"
-        )
-        TransportPad(
-            label = if (playing && !recording) "ИГРАЕТ" else "PLAY",
-            tint = Lime,
-            active = playing && !recording,
-            enabled = enabled,
-            onClick = onPlay,
-            symbol = "▶"
-        )
-        TransportPad(
-            label = "СТОП",
-            tint = Muted,
-            active = false,
-            enabled = enabled,
-            onClick = onStop,
-            symbol = "■"
-        )
-        Spacer(Modifier.width(5.dp))
-        Box(Modifier.width(1.dp).height(38.dp).background(Line))
-        Column(Modifier.padding(start = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(formatTime(elapsedMs), color = White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (recording) "МИКРОФОН  /  48 КГц" else if (playing) "СЕССИЯ ИДЁТ" else "ГОТОВО",
-                color = if (recording) RecordRed else Muted,
-                fontSize = 7.sp,
-                letterSpacing = .8.sp
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                listOf(7, 13, 9, 17, 11, 19, 8, 14, 6, 16, 10, 18, 8, 13, 6).forEach { h ->
-                    Box(
-                        Modifier.width(4.dp).height((if (playing) h else 5).dp)
-                            .clip(CircleShape)
-                            .background(if (recording) RecordRed else if (playing) Lime else Line)
-                    )
-                }
-            }
-            Text("СЕССИЯ", color = Muted, fontSize = 6.sp, letterSpacing = 1.sp)
-        }
-    }
-}
-
-@Composable
-private fun TransportPad(
-    label: String,
-    tint: Color,
-    active: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    symbol: String
-) {
-    Column(
-        Modifier.widthIn(min = 60.dp).height(54.dp).clip(RoundedCornerShape(11.dp))
-            .background(if (active) tint else Panel2)
-            .border(1.dp, if (active) tint else Line, RoundedCornerShape(11.dp))
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(symbol, color = if (active) Bg else tint, fontSize = 18.sp, fontWeight = FontWeight.Black)
-        Text(
-            label,
-            color = if (active) Bg else tint,
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = .5.sp,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun BeatAnalysisCard(
-    bpm: Int,
-    musicalKey: String,
-    confidence: Float,
-    hasBeat: Boolean,
-    onImport: () -> Unit
+    onStop: () -> Unit,
+    onBack: () -> Unit,
+    onForward: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(Panel2).border(1.dp, Line, RoundedCornerShape(15.dp))
-            .padding(horizontal = 13.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp))
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("АНАЛИЗ БИТА", color = Muted, fontSize = 7.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("BPM", color = Muted, fontSize = 7.sp)
-                    Text(if (bpm > 0) bpm.toString() else "—", color = Lime, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("ТОНАЛЬНОСТЬ", color = Muted, fontSize = 7.sp)
-                    Text(musicalKey, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-                if (hasBeat && confidence > 0f) {
-                    Text(
-                        "ТОНАЛЬНОСТЬ " + (confidence * 100).roundToInt().toString() + "%",
-                        color = Muted,
-                        fontSize = 7.sp,
-                        modifier = Modifier.padding(bottom = 3.dp)
-                    )
-                }
+        TransportButton("⏮", "ТАКТ", onBack, enabled = !busy)
+        TransportButton(if (recording) "■" else "●", if (recording) "STOP REC" else "REC", onRecord, RecordRed, recording, !busy)
+        TransportButton(if (playing && !recording) "Ⅱ" else "▶", if (playing && !recording) "PLAYING" else "PLAY", onPlay, Lime, playing && !recording, !busy)
+        TransportButton("■", "STOP", onStop, Muted, false, !busy)
+        TransportButton("⏭", "ТАКТ", onForward, enabled = !busy)
+        Spacer(Modifier.width(5.dp))
+        Box(Modifier.width(1.dp).height(40.dp).background(Line))
+        Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(formatTime(positionMs), color = White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (recording) "ЗАПИСЬ / 48 КГЦ" else if (playing) "СЕССИЯ ИДЁТ" else "КУРСОР", color = if (recording) RecordRed else Muted, fontSize = 7.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+            listOf(7, 13, 9, 17, 11, 19, 8, 14, 6, 16, 10, 18, 8).forEach { h ->
+                Box(
+                    Modifier.width(4.dp).height((if (playing) h else 5).dp)
+                        .clip(CircleShape).background(if (recording) RecordRed else if (playing) Lime else Line)
+                )
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                if (hasBeat) "БИТ ЗАГРУЖЕН" else "БИТ НЕ ЗАГРУЖЕН",
-                color = if (hasBeat) Lime else Muted,
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Row(
-                Modifier.clip(RoundedCornerShape(9.dp)).background(Lime)
-                    .clickable { onImport() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.UploadFile, null, tint = Bg, modifier = Modifier.size(15.dp))
-                Text(if (hasBeat) "ИМПОРТ АУДИО" else "ИМПОРТ БИТА", color = Bg, fontSize = 8.sp, fontWeight = FontWeight.Black)
-            }
-        }
+    }
+}
+
+@Composable
+private fun TransportButton(
+    symbol: String,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = White,
+    active: Boolean = false,
+    enabled: Boolean = true
+) {
+    Column(
+        Modifier.widthIn(min = 48.dp).height(52.dp).clip(RoundedCornerShape(9.dp))
+            .background(if (active) tint else Panel2)
+            .border(1.dp, if (active) tint else Line, RoundedCornerShape(9.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(symbol, color = if (active) Bg else tint, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        Text(label, color = if (active) Bg else tint, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
 private fun ArrangementTimeline(
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     tracks: SnapshotStateList<VoiceTrack>,
-    bars: Int,
-    width: Dp,
-    bpm: Int,
-    elapsedMs: Long,
-    onToggleMute: (VoiceTrack) -> Unit,
-    onVolumeChange: (VoiceTrack, Float) -> Unit,
+    tempo: Int,
+    zoom: Float,
+    cursorMs: Long,
+    playheadMs: Long,
+    selectedClipId: String?,
+    onCursorChange: (Long) -> Unit,
+    onSelectClip: (String) -> Unit,
+    onOpenChannel: (String) -> Unit,
+    onMoveClip: (VoiceTrack, Long) -> Unit,
+    onToggleMute: (List<VoiceTrack>) -> Unit,
     onDelete: (VoiceTrack) -> Unit,
     onImport: () -> Unit
 ) {
     val scroll = rememberScrollState()
-    val barWidth = 72.dp
-    val timelineDuration = if (bpm > 0) 240_000.0 / bpm.toDouble() * bars else 2_000.0 * bars
+    val density = LocalDensity.current
+    val basePxPerSecond = 42f * zoom
+    val maxEnd = tracks.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
+    val timelineMs = maxOf(60_000L, maxEnd + 30_000L, cursorMs + 30_000L)
+    val widthDp = (timelineMs / 1000f * basePxPerSecond).coerceIn(1600f, 20_000f).dp
+    val groups = tracks.groupBy { it.laneId }.values.toList()
+    val scrollTimeMs = (scroll.value / density.density / basePxPerSecond * 1000f).toLong()
 
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Panel).border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+            .background(Panel).border(1.dp, Line, RoundedCornerShape(15.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("ДОРОЖКИ", color = White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text("НЕПРЕРЫВНЫЕ АУДИОДОРОЖКИ", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("ПЛЕЙЛИСТ", color = White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("ДВОЙНОЙ ТАП ПО КЛИПУ — КАНАЛ", color = Muted, fontSize = 7.sp)
             }
             Spacer(Modifier.weight(1f))
-            Text(tracks.size.toString() + " ДОРОЖКАS", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
+            Text(groups.size.toString() + " ДОРОЖЕК", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(7.dp))
             Text(
                 "+ ИМПОРТ",
-                Modifier.clip(RoundedCornerShape(7.dp)).background(Panel2)
-                    .clickable { onImport() }.padding(horizontal = 9.dp, vertical = 7.dp),
-                color = Lime,
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold
+                Modifier.clip(RoundedCornerShape(7.dp)).background(Panel2).clickable { onImport() }
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                color = Lime, fontSize = 7.sp, fontWeight = FontWeight.Bold
             )
         }
-
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(126.dp)) {
-                Text("ДОРОЖКА", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
-            }
-            Row(
-                Modifier.weight(1f).horizontalScroll(scroll).width(width).height(22.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(bars) { bar ->
-                    Box(Modifier.width(barWidth).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                        Text(
-                            (bar + 1).toString().padStart(2, '0'),
-                            color = if (bar % 4 == 0) Lime else Muted,
-                            fontSize = 7.sp,
-                            fontWeight = if (bar % 4 == 0) FontWeight.Bold else FontWeight.Normal
-                        )
+            Box(Modifier.width(142.dp)) { Text("КАНАЛ", color = Muted, fontSize = 7.sp) }
+            Box(Modifier.weight(1f).horizontalScroll(scroll).width(widthDp).height(24.dp)) {
+                Canvas(Modifier.fillMaxSize().pointerInput(widthDp, tempo) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.firstOrNull { it.pressed }
+                            if (pressed != null && event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                                val px = pressed.position.x + scroll.value
+                                val ms = (px / density.density / basePxPerSecond * 1000f).toLong()
+                                onCursorChange(ms)
+                            }
+                        }
                     }
+                }) {
+                    val measureMs = 240_000.0 / tempo.toDouble()
+                    val measurePx = (measureMs / 1000.0 * basePxPerSecond * density.density).toFloat()
+                    var measure = 0
+                    var x = 0f
+                    while (x <= size.width) {
+                        drawLine(
+                            color = if (measure % 4 == 0) Lime.copy(alpha = .75f) else Line,
+                            start = Offset(x, 2f),
+                            end = Offset(x, size.height - 2f),
+                            strokeWidth = if (measure % 4 == 0) 1.5f else 1f
+                        )
+                        x += measurePx
+                        measure++
+                    }
+                }
+                Row(Modifier.align(Alignment.CenterStart)) {
+                    val count = (widthDp.value / (240f / tempo.toFloat() * basePxPerSecond)).toInt().coerceAtMost(300)
+                    repeat(count) { index ->
+                        Box(Modifier.width((240f / tempo.toFloat() * basePxPerSecond).dp), contentAlignment = Alignment.CenterStart) {
+                            Text((index + 1).toString().padStart(2, '0'), color = if (index % 4 == 0) Lime else Muted, fontSize = 7.sp)
+                        }
+                    }
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    val x = cursorMs / 1000f * basePxPerSecond * density.density
+                    drawLine(Lime, Offset(x, 0f), Offset(x, size.height), 2f)
                 }
             }
         }
 
         if (tracks.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.LibraryMusic, null, tint = Muted, modifier = Modifier.size(32.dp))
                     Text("СЕССИЯ ПОКА ПУСТА", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("Импортируй бит и нажми REC, чтобы записать вокал.", color = Muted, fontSize = 8.sp)
+                    Text("Импортируй бит, нажми REC и записывай вокал.", color = Muted, fontSize = 8.sp)
                     Text(
                         "＋ ИМПОРТ БИТА",
-                        Modifier.clip(RoundedCornerShape(8.dp)).background(Lime)
-                            .clickable { onImport() }.padding(horizontal = 13.dp, vertical = 9.dp),
-                        color = Bg,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black
+                        Modifier.clip(RoundedCornerShape(8.dp)).background(Lime).clickable { onImport() }
+                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                        color = Bg, fontSize = 8.sp, fontWeight = FontWeight.Black
                     )
                 }
             }
         } else {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                tracks.forEach { track ->
-                    VoiceTrackLane(
-                        track = track,
-                        bars = bars,
-                        timelineWidth = width,
-                        totalDurationMs = timelineDuration,
-                        elapsedMs = elapsedMs,
-                        onToggleMute = { onToggleMute(track) },
-                        onVolumeChange = { onVolumeChange(track, it) },
-                        onDelete = { onDelete(track) },
-                        scrollState = scroll
+                groups.forEachIndexed { index, lane ->
+                    VoiceLane(
+                        laneNumber = index + 1,
+                        clips = lane,
+                        timelineWidth = widthDp,
+                        pxPerSecond = basePxPerSecond,
+                        tempo = tempo,
+                        cursorMs = cursorMs,
+                        playheadMs = playheadMs,
+                        selectedClipId = selectedClipId,
+                        scrollState = scroll,
+                        onCursorChange = onCursorChange,
+                        onSelectClip = onSelectClip,
+                        onOpenChannel = onOpenChannel,
+                        onMoveClip = onMoveClip,
+                        onToggleMute = { onToggleMute(lane) },
+                        onDelete = onDelete
                     )
                 }
             }
@@ -630,126 +713,306 @@ private fun ArrangementTimeline(
 }
 
 @Composable
-private fun VoiceTrackLane(
-    track: VoiceTrack,
-    bars: Int,
+private fun VoiceLane(
+    laneNumber: Int,
+    clips: List<VoiceTrack>,
     timelineWidth: Dp,
-    totalDurationMs: Double,
-    elapsedMs: Long,
+    pxPerSecond: Float,
+    tempo: Int,
+    cursorMs: Long,
+    playheadMs: Long,
+    selectedClipId: String?,
+    scrollState: androidx.compose.foundation.ScrollState,
+    onCursorChange: (Long) -> Unit,
+    onSelectClip: (String) -> Unit,
+    onOpenChannel: (String) -> Unit,
+    onMoveClip: (VoiceTrack, Long) -> Unit,
     onToggleMute: () -> Unit,
-    onVolumeChange: (Float) -> Unit,
-    onDelete: () -> Unit,
-    scrollState: androidx.compose.foundation.ScrollState
+    onDelete: (VoiceTrack) -> Unit
 ) {
-    val color = when (track.role) {
+    val first = clips.first()
+    val roleColor = when (first.role) {
         "BEAT" -> BeatColor
         "VOCAL" -> VocalColor
         else -> ImportColor
     }
-    val peaks = track.peaks()
-
+    val allMuted = clips.all { it.muted }
     Row(
-        Modifier.fillMaxWidth().height(80.dp).clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF0B130E)).border(1.dp, Line, RoundedCornerShape(10.dp)),
+        Modifier.fillMaxWidth().height(83.dp).clip(RoundedCornerShape(9.dp))
+            .background(Color(0xFF0B130E)).border(1.dp, Line, RoundedCornerShape(9.dp)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
-            Modifier.width(126.dp).fillMaxHeight().padding(horizontal = 7.dp, vertical = 6.dp),
+            Modifier.width(142.dp).fillMaxHeight().padding(horizontal = 7.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(roleColor))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    when (track.role) {
-                        "BEAT" -> "БИТ"
-                        "VOCAL" -> "ВОКАЛ"
-                        else -> "АУДИО"
-                    },
-                    color = color,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Bold
+                    if (first.role == "BEAT") "БИТ" else if (first.role == "VOCAL") "ВОКАЛ " + laneNumber else "АУДИО",
+                    color = roleColor, fontSize = 7.sp, fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
-                Text("×", Modifier.clickable { onDelete() }.padding(horizontal = 3.dp), color = Muted, fontSize = 13.sp)
+                Text("×", Modifier.clickable { clips.forEach(onDelete) }.padding(horizontal = 3.dp), color = Muted, fontSize = 13.sp)
             }
-            Text(
-                track.title,
-                color = White,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(first.title, color = White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (track.muted) "M" else "MUTE",
-                    Modifier.clip(RoundedCornerShape(4.dp))
-                        .background(if (track.muted) RecordRed.copy(alpha = .18f) else Panel2)
-                        .clickable { onToggleMute() }
-                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                    color = if (track.muted) RecordRed else Muted,
-                    fontSize = 6.sp,
-                    fontWeight = FontWeight.Bold
+                    if (allMuted) "M" else "MUTE",
+                    Modifier.clip(RoundedCornerShape(4.dp)).background(if (allMuted) RecordRed.copy(alpha = .18f) else Panel2)
+                        .clickable { onToggleMute() }.padding(horizontal = 5.dp, vertical = 3.dp),
+                    color = if (allMuted) RecordRed else Muted, fontSize = 6.sp, fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.width(4.dp))
-                Text("ГРОМ.", color = Muted, fontSize = 6.sp)
-                Slider(
-                    value = track.volume,
-                    onValueChange = onVolumeChange,
-                    valueRange = 0f..1f,
-                    modifier = Modifier.weight(1f).height(18.dp),
-                    colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Line)
-                )
+                Spacer(Modifier.width(6.dp))
+                Text(clips.size.toString() + " КЛИП.", color = Muted, fontSize = 6.sp)
             }
         }
         Box(
             Modifier.weight(1f).fillMaxHeight().horizontalScroll(scrollState),
             contentAlignment = Alignment.CenterStart
         ) {
-            Canvas(Modifier.width(timelineWidth).fillMaxHeight()) {
-                val barPx = size.width / bars.coerceAtLeast(1)
-                for (bar in 0..bars) {
-                    val x = bar * barPx
-                    drawLine(
-                        color = if (bar % 4 == 0) Line.copy(alpha = .9f) else Line.copy(alpha = .38f),
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = if (bar % 4 == 0) 1.5f else 1f
+            Box(Modifier.width(timelineWidth).fillMaxHeight()) {
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(timelineWidth, pxPerSecond, tempo) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.firstOrNull { it.pressed }
+                                if (pressed != null && event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                                    val px = pressed.position.x + scrollState.value
+                                    val ms = (px / density.density / pxPerSecond * 1000f).toLong()
+                                    onCursorChange(ms)
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    val measureMs = 240_000.0 / tempo.toDouble()
+                    val measurePx = (measureMs / 1000.0 * pxPerSecond * density.density).toFloat()
+                    var x = 0f
+                    var measure = 0
+                    while (x <= size.width) {
+                        drawLine(
+                            color = if (measure % 4 == 0) Line.copy(alpha = .9f) else Line.copy(alpha = .36f),
+                            start = Offset(x, 0f), end = Offset(x, size.height),
+                            strokeWidth = if (measure % 4 == 0) 1.4f else .8f
+                        )
+                        x += measurePx
+                        measure++
+                    }
+                    val playX = playheadMs / 1000f * pxPerSecond * density.density
+                    drawLine(Lime, Offset(playX, 0f), Offset(playX, size.height), 2f)
+                }
+                clips.forEach { clip ->
+                    ClipBlock(
+                        clip = clip,
+                        pxPerSecond = pxPerSecond,
+                        selected = clip.id == selectedClipId,
+                        onTap = { onSelectClip(clip.id) },
+                        onDoubleTap = { onOpenChannel(clip.id) },
+                        onMove = { delta -> onMoveClip(clip, delta) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipBlock(
+    clip: VoiceTrack,
+    pxPerSecond: Float,
+    selected: Boolean,
+    onTap: () -> Unit,
+    onDoubleTap: () -> Unit,
+    onMove: (Long) -> Unit
+) {
+    val density = LocalDensity.current
+    var dragPx by remember(clip.id, clip.startMs) { mutableFloatStateOf(0f) }
+    val duration = clip.durationMs.coerceAtLeast(700L)
+    val width = (duration / 1000f * pxPerSecond).coerceAtLeast(34f).dp
+    val left = (clip.startMs / 1000f * pxPerSecond).dp
+    val color = when (clip.role) {
+        "BEAT" -> BeatColor
+        "VOCAL" -> VocalColor
+        else -> ImportColor
+    }
+    Box(
+        Modifier.offset { IntOffset(with(density) { (left + dragPx.toDp()).roundToPx() }, 0) }
+            .width(width).height(67.dp).align(Alignment.CenterStart)
+            .clip(RoundedCornerShape(7.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(color.copy(alpha = if (clip.role == "BEAT") .30f else .24f), color.copy(alpha = .10f))
+                )
+            )
+            .border(if (selected) 2.dp else 1.dp, if (selected) Lime else color.copy(alpha = .68f), RoundedCornerShape(7.dp))
+            .combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap)
+            .draggable(
+                orientation = Orientation.Horizontal,
+                state = rememberDraggableState { delta -> if (clip.role == "VOCAL") dragPx += delta },
+                onDragStopped = {
+                    if (clip.role == "VOCAL" && abs(dragPx) > 2f) {
+                        val deltaMs = (dragPx / density.density / pxPerSecond * 1000f).roundToInt().toLong()
+                        onMove(deltaMs)
+                    }
+                    dragPx = 0f
+                },
+                enabled = clip.role == "VOCAL"
+            )
+            .padding(horizontal = 5.dp, vertical = 4.dp)
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(clip.title, color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                val peaks = clip.peaks()
                 if (peaks.isNotEmpty()) {
-                    val trackWidth = (track.durationMs.toDouble() / totalDurationMs).coerceIn(0.02, 1.0).toFloat() * size.width
-                    val cellWidth = trackWidth / peaks.size
+                    val cell = size.width / peaks.size
                     peaks.forEachIndexed { index, peak ->
-                        val height = max(3f, peak * size.height * .78f)
-                        val x = index * cellWidth + cellWidth / 2f
-                        drawLine(
-                            color = color.copy(alpha = if (track.muted) .20f else .88f),
-                            start = Offset(x, (size.height - height) / 2f),
-                            end = Offset(x, (size.height + height) / 2f),
-                            strokeWidth = max(1.5f, cellWidth * .46f),
-                            cap = StrokeCap.Round
-                        )
+                        val h = max(2f, peak * size.height * .88f)
+                        val x = index * cell + cell / 2f
+                        if (clip.role == "BEAT") {
+                            val barW = max(2f, cell * .76f)
+                            drawRoundRect(
+                                color = color.copy(alpha = if (clip.muted) .20f else .94f),
+                                topLeft = Offset(x - barW / 2f, (size.height - h) / 2f),
+                                size = androidx.compose.ui.geometry.Size(barW, h),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
+                            )
+                        } else {
+                            drawLine(
+                                color = color.copy(alpha = if (clip.muted) .20f else .90f),
+                                start = Offset(x, (size.height - h) / 2f),
+                                end = Offset(x, (size.height + h) / 2f),
+                                strokeWidth = max(1.5f, cell * .46f),
+                                cap = StrokeCap.Round
+                            )
+                        }
                     }
                 } else {
-                    drawLine(
-                        color = color.copy(alpha = .55f),
-                        start = Offset(0f, size.height / 2f),
-                        end = Offset(size.width * .42f, size.height / 2f),
-                        strokeWidth = 1.5f
-                    )
+                    drawLine(color.copy(alpha = .65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.5f)
                 }
+            }
+        }
+    }
+}
 
-                if (elapsedMs > 0L) {
-                    val playheadX = (elapsedMs.toDouble() / totalDurationMs).toFloat() * size.width
-                    drawLine(
-                        color = Lime,
-                        start = Offset(playheadX, 0f),
-                        end = Offset(playheadX, size.height),
-                        strokeWidth = 2f
-                    )
-                }
+@Composable
+private fun TempoDialog(tempo: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var value by remember(tempo) { mutableStateOf(tempo.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel2,
+        title = { Text("ТЕМП ПРОЕКТА", color = White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("BPM влияет на сетку перемещения клипов 1/16.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it.filter(Char::isDigit).take(3) },
+                    singleLine = true,
+                    label = { Text("BPM") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { value.toIntOrNull()?.let(onSave) }) { Text("СОХРАНИТЬ", color = Lime) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("ОТМЕНА", color = Muted) } }
+    )
+}
+
+@Composable
+private fun InfoDialog(title: String, message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel2,
+        title = { Text(title, color = Lime, fontWeight = FontWeight.Black) },
+        text = { Text(message, color = White, fontSize = 12.sp) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("ПОНЯТНО", color = Lime) } }
+    )
+}
+
+@Composable
+private fun AudioSettingsDialog(
+    deviceRevision: Int,
+    onDeviceChanged: () -> Unit,
+    onDismiss: () -> Unit,
+    onOutputChanged: (Int?) -> Unit,
+    onInputChanged: (Int?) -> Unit
+) {
+    val context = LocalContext.current
+    val manager = remember { context.getSystemService(AudioManager::class.java) }
+    val inputs = remember(deviceRevision) { AudioRouteManager.inputDevices(context) }
+    val outputs = remember(deviceRevision) { AudioRouteManager.outputDevices(context) }
+    var selectedInput by remember(deviceRevision) { mutableIntStateOf(AudioRouteManager.selectedInputId(context) ?: 0) }
+    var selectedOutput by remember(deviceRevision) { mutableIntStateOf(AudioRouteManager.selectedOutputId(context) ?: 0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel2,
+        title = { Text("НАСТРОЙКИ АУДИО", color = Lime, fontWeight = FontWeight.Black) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("ВХОД / МИКРОФОН", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                DeviceDropdown(
+                    selectedId = selectedInput,
+                    devices = inputs,
+                    onSelect = {
+                        selectedInput = it
+                        onInputChanged(if (it == 0) null else it)
+                    }
+                )
+                Text("ВЫХОД / НАУШНИКИ ИЛИ КОЛОНКА", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                DeviceDropdown(
+                    selectedId = selectedOutput,
+                    devices = outputs,
+                    onSelect = {
+                        selectedOutput = it
+                        onOutputChanged(if (it == 0) null else it)
+                    }
+                )
+                Text(
+                    "Показываются только устройства, которые Android сейчас видит. Bluetooth и USB-маршрутизация зависит от версии Android и самого устройства.",
+                    color = Muted, fontSize = 10.sp
+                )
+                TextButton(onClick = onDeviceChanged) { Text("ОБНОВИТЬ СПИСОК УСТРОЙСТВ", color = Lime) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("ГОТОВО", color = Lime) } }
+    )
+}
+
+@Composable
+private fun DeviceDropdown(
+    selectedId: Int,
+    devices: List<AudioDeviceInfo>,
+    onSelect: (Int) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = if (selectedId == 0) "Автоматически (Android)" else {
+        devices.firstOrNull { it.id == selectedId }?.let(AudioRouteManager::deviceName) ?: "Устройство отключено"
+    }
+    Box {
+        Text(
+            selected + "  ▾",
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel)
+                .border(1.dp, Line, RoundedCornerShape(8.dp)).clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 11.dp),
+            color = White, fontSize = 11.sp
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Автоматически (Android)") },
+                onClick = { onSelect(0); expanded = false }
+            )
+            devices.forEach { device ->
+                DropdownMenuItem(
+                    text = { Text(AudioRouteManager.deviceName(device)) },
+                    onClick = { onSelect(device.id); expanded = false }
+                )
             }
         }
     }
