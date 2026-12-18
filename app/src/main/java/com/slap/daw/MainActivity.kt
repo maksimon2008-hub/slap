@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -420,6 +421,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         }
     }
 
+    key(themeId) {
     Box(
         Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(Color(0xFF142219), Bg, Color(0xFF070C09)))
@@ -506,6 +508,10 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 playheadMs = playheadMs,
                 selectedClipId = selectedClipId,
                 onCursorChange = { moveCursorTo(it) },
+                onGainPointChange = { clip, db ->
+                    val index = tracks.indexOfFirst { it.id == clip.id }
+                    if (index >= 0) tracks[index] = clip.copy(gainPointDb = db.coerceIn(-24f, 6f))
+                },
                 splitMode = splitMode,
                 onToggleSplit = { splitMode = !splitMode },
                 onSplit = { splitClipAt(it) },
@@ -559,6 +565,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
                 Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
         }
+    }
     }
 
     if (showTempoDialog) {
@@ -672,6 +679,7 @@ private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: 
     var newName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<SlapProject?>(null) }
     fun reload() { projects.clear(); projects.addAll(ProjectLibrary.list(context)) }
+    key(themeId) {
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF142219), Bg, Color(0xFF070C09))))) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -719,6 +727,7 @@ private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: 
             text = { OutlinedTextField(value = newName, onValueChange = { newName = it.take(48) }, singleLine = true, label = { Text("Название проекта") }, placeholder = { Text("Например, ETERNAL PAIN") }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = White, unfocusedTextColor = White, focusedBorderColor = Lime, unfocusedBorderColor = Line, focusedLabelColor = Lime, unfocusedLabelColor = Muted)) },
             confirmButton = { TextButton(onClick = { if (newName.isNotBlank()) { onCreate(newName); showCreate = false; reload() } }) { Text("СОЗДАТЬ", color = Lime) } },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("ОТМЕНА", color = Muted) } })
+    }
     }
     pendingDelete?.let { project ->
         AlertDialog(onDismissRequest = { pendingDelete = null }, containerColor = Panel2,
@@ -859,6 +868,7 @@ private fun ArrangementTimeline(
     playheadMs: Long,
     selectedClipId: String?,
     onCursorChange: (Long) -> Unit,
+    onGainPointChange: (VoiceTrack, Float) -> Unit,
     splitMode: Boolean,
     onToggleSplit: () -> Unit,
     onSplit: (Long) -> Unit,
@@ -983,6 +993,7 @@ private fun ArrangementTimeline(
                         selectedClipId = selectedClipId,
                         scrollState = scroll,
                         onCursorChange = onCursorChange,
+                        onGainPointChange = onGainPointChange,
                         splitMode = splitMode,
                         onSplit = onSplit,
                         onTrimLeft = onTrimLeft,
@@ -1011,6 +1022,7 @@ private fun VoiceLane(
     selectedClipId: String?,
     scrollState: androidx.compose.foundation.ScrollState,
     onCursorChange: (Long) -> Unit,
+    onGainPointChange: (VoiceTrack, Float) -> Unit,
     splitMode: Boolean,
     onSplit: (Long) -> Unit,
     onTrimLeft: (VoiceTrack, Long) -> Unit,
@@ -1100,6 +1112,7 @@ private fun VoiceLane(
                         onMove = { delta -> onMoveClip(clip, delta) },
                         onTrimLeft = { delta -> onTrimLeft(clip, delta) },
                         onTrimRight = { delta -> onTrimRight(clip, delta) },
+                        onGainPointChange = { db -> onGainPointChange(clip, db) },
                         splitMode = splitMode,
                         onSplitAt = onSplit
                     )
@@ -1120,6 +1133,7 @@ private fun ClipBlock(
     onMove: (Long) -> Unit,
     onTrimLeft: (Long) -> Unit,
     onTrimRight: (Long) -> Unit,
+    onGainPointChange: (Float) -> Unit,
     splitMode: Boolean,
     onSplitAt: (Long) -> Unit
 ) {
@@ -1197,6 +1211,31 @@ private fun ClipBlock(
                 } else {
                     drawLine(color.copy(alpha = .65f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.5f)
                 }
+                val centerY = size.height / 2f - (clip.gainPointDb.coerceIn(-24f, 6f) / 30f) * size.height * .8f
+                drawLine(Lime.copy(alpha = .9f), Offset(0f, size.height / 2f), Offset(size.width / 2f, centerY), 1.6f)
+                drawLine(Lime.copy(alpha = .9f), Offset(size.width / 2f, centerY), Offset(size.width, size.height / 2f), 1.6f)
+                if (clip.fadeInMs > 0L) {
+                    val fadeX = (clip.fadeInMs.toFloat() / clip.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) * size.width
+                    drawLine(White.copy(alpha = .85f), Offset(0f, size.height), Offset(fadeX, 0f), 1.2f)
+                }
+                if (clip.fadeOutMs > 0L) {
+                    val fadeX = size.width * (1f - (clip.fadeOutMs.toFloat() / clip.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f))
+                    drawLine(White.copy(alpha = .85f), Offset(fadeX, 0f), Offset(size.width, size.height), 1.2f)
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.Center).offset(y = (-clip.gainPointDb * .42f).dp)
+                        .size(13.dp).clip(CircleShape).background(Lime)
+                        .border(1.dp, Bg, CircleShape)
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { delta ->
+                                val next = (clip.gainPointDb - delta / density.density * .9f).coerceIn(-24f, 6f)
+                                onGainPointChange(next)
+                            }
+                        )
+                )
             }
         }
     }
