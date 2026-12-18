@@ -1092,17 +1092,30 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 @Composable
 private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val recordings = AudioRecorder.listRecordings(context)
+    val userFiles = AudioLibrary.listUserAudio(context)
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedAsset by rememberSaveable { mutableStateOf("808_KICK_DEEP.wav") }
     var browserMessage by rememberSaveable { mutableStateOf("SELECT A SAMPLE") }
     var pendingExportName by rememberSaveable { mutableStateOf("") }
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("audio/wav")
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        val source = recordings.firstOrNull { it.name == pendingExportName }
+        if (uri != null) {
+            val imported = AudioLibrary.importAudio(context, uri)
+            if (imported != null) {
+                selectedAsset = imported.name
+                browserMessage = "IMPORTED  /  " + imported.name
+            } else {
+                browserMessage = "IMPORT FAILED  /  CHECK AUDIO FORMAT"
+            }
+        }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("audio/*")
+    ) { uri ->
+        val source = userFiles.firstOrNull { it.name == pendingExportName }
         if (uri != null && source != null) {
             val exported = try {
                 val output = context.contentResolver.openOutputStream(uri)
@@ -1122,14 +1135,14 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
     DisposableEffect(Unit) {
         onDispose { TakePlayer.stop() }
     }
-    val selectedTake = recordings.firstOrNull { it.name == selectedAsset }
+    val selectedTake = userFiles.firstOrNull { it.name == selectedAsset }
     val takeIsPlaying = selectedTake?.let { TakePlayer.isActive(it) } == true
     val sourceAssets = when (selected) {
         0 -> listOf("808_KICK_DEEP.wav", "SNARE_DUST_04.wav", "CLAP_TIGHT_02.wav", "HAT_OPEN_07.wav")
         1 -> listOf("VOCAL_AH_01.wav", "BREATH_FX_03.wav", "CHOP_HIGH_02.wav", "ADLIB_TEXTURE.wav")
         2 -> listOf("ACID_LINE_124.wav", "DARK_PLUCK_08.wav", "ARP_MINOR_02.wav", "KEYS_LOOP_04.wav")
         3 -> listOf("ROOM_TONE.wav", "TAPE_HISS.wav", "NIGHT_WIND.wav", "REVERSE_WASH.wav")
-        else -> recordings.map { it.name }.ifEmpty { listOf("NO RECORDINGS", "RECORD A TAKE") }
+        else -> userFiles.map { it.name }.ifEmpty { listOf("NO AUDIO FILES", "RECORD OR IMPORT A TAKE") }
     }
     val assets = sourceAssets.filter { it.contains(query, ignoreCase = true) }
 
@@ -1143,6 +1156,10 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Spacer(Modifier.weight(1f))
+            Text("＋ IMPORT", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .12f))
+                    .clickable { importLauncher.launch(arrayOf("audio/*")) }
+                    .padding(horizontal = 8.dp, vertical = 9.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -1171,7 +1188,7 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                             selectedAsset = ""
                             query = ""
                             browserMessage = if (index == 4) {
-                                if (recordings.isEmpty()) "NO RECORDED TAKES YET" else recordings.size.toString() + " WAV TAKE(S)"
+                                if (userFiles.isEmpty()) "NO USER AUDIO FILES" else userFiles.size.toString() + " AUDIO FILE(S)"
                             } else category + " SELECTED"
                         }.padding(horizontal = 7.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FolderOpen, null, tint = if (selected == index) Green else Muted, modifier = Modifier.size(13.dp))
@@ -1199,7 +1216,7 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(asset, color = White, fontSize = 7.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text(if (selected == 4) "WAV  /  48 KHZ  /  MONO" else "SAMPLE LIBRARY  /  PREVIEW PENDING", color = Muted, fontSize = 6.sp)
+                                Text(if (selected == 4) selectedTake?.let { AudioLibrary.typeLabel(it) } ?: "USER AUDIO" else "SAMPLE LIBRARY  /  PREVIEW PENDING", color = Muted, fontSize = 6.sp)
                             }
                             Text(if (selectedAsset == asset) "✓" else "＋", color = Green, fontSize = 10.sp)
                         }
@@ -1227,7 +1244,7 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                                     browserMessage = "SAMPLE PREVIEW NOT CONNECTED YET"
                                 }
                             }.padding(horizontal = 10.dp, vertical = 7.dp))
-                    Text(if (selected == 4) "EXPORT WAV" else "ADD TO TRACK",
+                    Text(if (selected == 4) "EXPORT" else "ADD TO TRACK",
                         color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
                             .clickable {
