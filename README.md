@@ -2,7 +2,7 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio foundation alpha 0.4.2
+## Current milestone: Audio foundation alpha 0.4.3
 
 - Adaptive landscape and portrait workspace layouts
 - Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
@@ -15,7 +15,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Per-track Mute / Solo / Record-arm states and adjustable visual level
 - Audio output foundation using Android AudioTrack in stereo PCM at 48 kHz, with low-latency mode requested when supported
 - Audible metronome click on Play / Record, synchronized to BPM and time signature
-- One-bar 16-step MIDI note sequencing from Piano Roll, with per-step velocity and looped playback on Play
+- Meter-aware one-bar MIDI sequencing from Piano Roll, with per-step velocity, looped playback on Play and live pattern updates without restarting the playhead
 - Short synthesized note audition when tapping a Piano Roll key cell
 - Simulated transport clock and bar / beat display while Play or Record is active
 - Session matrix with selectable clips, scene launch states, add/delete clip controls
