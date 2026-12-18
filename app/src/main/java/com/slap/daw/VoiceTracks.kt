@@ -27,11 +27,23 @@ data class VoiceTrack(
     val fadeInMs: Long = 0L,
     val fadeOutMs: Long = 0L,
     val gainPointDb: Float = 0f,
-    val mixerChannel: Int = 0
+    val mixerChannel: Int = 0,
+    val sourceDurationMs: Long = durationMs
 ) {
     fun peaks(): List<Float> = waveform.split(",")
         .mapNotNull { it.toFloatOrNull() }
         .map { it.coerceIn(0f, 1f) }
+
+    /** Waveform section corresponding to the visible source range, not a rescaled full file. */
+    fun visiblePeaks(): List<Float> {
+        val all = peaks()
+        if (all.isEmpty()) return all
+        val sourceLength = sourceDurationMs.coerceAtLeast(durationMs + sourceOffsetMs).coerceAtLeast(1L)
+        val from = ((sourceOffsetMs.toDouble() / sourceLength) * all.size).toInt().coerceIn(0, all.size)
+        val to = (((sourceOffsetMs + durationMs).toDouble() / sourceLength) * all.size)
+            .toInt().coerceIn(from, all.size)
+        return all.subList(from, to.coerceAtLeast((from + 1).coerceAtMost(all.size)))
+    }
 
     companion object {
         fun create(file: File, role: String, title: String = file.name): VoiceTrack {
@@ -72,7 +84,8 @@ object VoiceProjectStore {
                 track.fadeInMs.coerceAtLeast(0L).toString(),
                 track.fadeOutMs.coerceAtLeast(0L).toString(),
                 track.gainPointDb.coerceIn(-12f, 6f).toString(),
-                track.mixerChannel.coerceIn(0, 9).toString()
+                track.mixerChannel.coerceIn(0, 9).toString(),
+                track.sourceDurationMs.coerceAtLeast(track.durationMs + track.sourceOffsetMs).toString()
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
             }
@@ -92,7 +105,7 @@ object VoiceProjectStore {
     private fun decode(line: String): VoiceTrack? {
         return try {
             val parts = line.split("|")
-            if (parts.size != 8 && parts.size != 10 && parts.size != 11 && parts.size != 15) return null
+            if (parts.size != 8 && parts.size != 10 && parts.size != 11 && parts.size != 15 && parts.size != 16) return null
             val values = parts.map { String(decoder.decode(it), Charsets.UTF_8) }
             val id = values[0]
             VoiceTrack(
@@ -110,7 +123,8 @@ object VoiceProjectStore {
                 fadeInMs = if (values.size >= 15) (values[11].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
                 fadeOutMs = if (values.size >= 15) (values[12].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
                 gainPointDb = if (values.size >= 15) (values[13].toFloatOrNull() ?: 0f).coerceIn(-12f, 6f) else 0f,
-                mixerChannel = if (values.size >= 15) (values[14].toIntOrNull() ?: 0).coerceIn(0, 9) else 0
+                mixerChannel = if (values.size >= 15) (values[14].toIntOrNull() ?: 0).coerceIn(0, 9) else 0,
+                sourceDurationMs = if (values.size >= 16) (values[15].toLongOrNull() ?: 0L).coerceAtLeast(0L) else ((values[4].toLongOrNull() ?: 0L) + (if (values.size >= 11) values[10].toLongOrNull() ?: 0L else 0L))
             )
         } catch (_: Exception) {
             null
