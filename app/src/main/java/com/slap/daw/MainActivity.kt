@@ -1198,7 +1198,8 @@ private fun VoiceLane(
                                 val target = ((scrollState.value + centroid.x) * ratio - centroid.x).roundToInt()
                                 onZoomChange(nextZoom)
                                 launch {
-                                    scrollState.scrollTo(target.coerceIn(0, scrollState.maxValue))
+                                    delay(16L)
+                                    scrollState.scrollTo(target.coerceAtLeast(0))
                                 }
                             }
                         }
