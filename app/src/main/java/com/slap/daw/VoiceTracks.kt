@@ -71,7 +71,7 @@ object VoiceProjectStore {
                 track.sourceOffsetMs.coerceAtLeast(0L).toString(),
                 track.fadeInMs.coerceAtLeast(0L).toString(),
                 track.fadeOutMs.coerceAtLeast(0L).toString(),
-                track.gainPointDb.coerceIn(-24f, 6f).toString(),
+                track.gainPointDb.coerceIn(-12f, 6f).toString(),
                 track.mixerChannel.coerceIn(0, 9).toString()
             ).joinToString("|") { value ->
                 encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
@@ -109,7 +109,7 @@ object VoiceProjectStore {
                 sourceOffsetMs = if (values.size >= 11) (values[10].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
                 fadeInMs = if (values.size >= 15) (values[11].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
                 fadeOutMs = if (values.size >= 15) (values[12].toLongOrNull() ?: 0L).coerceAtLeast(0L) else 0L,
-                gainPointDb = if (values.size >= 15) (values[13].toFloatOrNull() ?: 0f).coerceIn(-24f, 6f) else 0f,
+                gainPointDb = if (values.size >= 15) (values[13].toFloatOrNull() ?: 0f).coerceIn(-12f, 6f) else 0f,
                 mixerChannel = if (values.size >= 15) (values[14].toIntOrNull() ?: 0).coerceIn(0, 9) else 0
             )
         } catch (_: Exception) {
@@ -563,7 +563,7 @@ object VoiceSessionPlayer {
             val fadeIn = if (track.fadeInMs > 0L) (elapsed.toFloat() / track.fadeInMs).coerceIn(0f, 1f) else 1f
             val remaining = (duration - elapsed).coerceAtLeast(0L)
             val fadeOut = if (track.fadeOutMs > 0L) (remaining.toFloat() / track.fadeOutMs).coerceIn(0f, 1f) else 1f
-            val middleGain = Math.pow(10.0, track.gainPointDb.coerceIn(-24f, 6f).toDouble() / 20.0).toFloat()
+            val middleGain = Math.pow(10.0, track.gainPointDb.coerceIn(-12f, 6f).toDouble() / 20.0).toFloat()
             val pointGain = if (progress <= .5f) 1f + (middleGain - 1f) * (progress * 2f)
                 else middleGain + (1f - middleGain) * ((progress - .5f) * 2f)
             val soloMuted = soloActive && !channel.solo
