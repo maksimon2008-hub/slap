@@ -334,15 +334,15 @@ fun SlapApp() {
                 onStop = { stopSession() },
                 onBack = {
                     val barMs = 240_000.0 / tempo.toDouble()
+                    if (playing || recording) stopSession()
                     cursorMs = (cursorMs - barMs.roundToInt()).coerceAtLeast(0L)
                     playheadMs = cursorMs
-                    if (playing || recording) stopSession()
                 },
                 onForward = {
                     val barMs = 240_000.0 / tempo.toDouble()
+                    if (playing || recording) stopSession()
                     cursorMs += barMs.roundToInt().toLong()
                     playheadMs = cursorMs
-                    if (playing || recording) stopSession()
                 }
             )
             Row(
@@ -627,16 +627,10 @@ private fun ArrangementTimeline(
             Box(Modifier.width(142.dp)) { Text("КАНАЛ", color = Muted, fontSize = 7.sp) }
             Box(Modifier.weight(1f).horizontalScroll(scroll).width(widthDp).height(24.dp)) {
                 Canvas(Modifier.fillMaxSize().pointerInput(widthDp, tempo) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.firstOrNull { it.pressed }
-                            if (pressed != null && event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
-                                val px = pressed.position.x + scroll.value
-                                val ms = (px / density.density / basePxPerSecond * 1000f).toLong()
-                                onCursorChange(ms)
-                            }
-                        }
+                    detectTapGestures { offset ->
+                        val px = offset.x + scroll.value
+                        val ms = (px / density.density / basePxPerSecond * 1000f).toLong()
+                        onCursorChange(ms)
                     }
                 }) {
                     val measureMs = 240_000.0 / tempo.toDouble()
@@ -775,16 +769,10 @@ private fun VoiceLane(
             Box(Modifier.width(timelineWidth).fillMaxHeight()) {
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(timelineWidth, pxPerSecond, tempo) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.firstOrNull { it.pressed }
-                                if (pressed != null && event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
-                                    val px = pressed.position.x + scrollState.value
-                                    val ms = (px / density.density / pxPerSecond * 1000f).toLong()
-                                    onCursorChange(ms)
-                                }
-                            }
+                        detectTapGestures { offset ->
+                            val px = offset.x + scrollState.value
+                            val ms = (px / density.density / pxPerSecond * 1000f).toLong()
+                            onCursorChange(ms)
                         }
                     }
                 ) {
@@ -839,8 +827,8 @@ private fun ClipBlock(
         else -> ImportColor
     }
     Box(
-        Modifier.offset { IntOffset(with(density) { (left + dragPx.toDp()).roundToPx() }, 0) }
-            .width(width).height(67.dp).align(Alignment.CenterStart)
+        Modifier.offset { IntOffset(with(density) { (left + dragPx.toDp()).roundToPx() }, with(density) { 8.dp.roundToPx() }) }
+            .width(width).height(67.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(
                 Brush.verticalGradient(
