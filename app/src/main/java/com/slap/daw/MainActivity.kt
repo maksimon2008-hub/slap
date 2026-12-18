@@ -104,7 +104,7 @@ fun SlapApp() {
                     val role = if (tracks.none { it.role == "BEAT" }) "BEAT" else "AUDIO"
                     val title = if (role == "BEAT") "BEAT  /  " + imported.name else imported.name
                     val track = VoiceTrack.create(imported, role, title).copy(
-                        durationMs = analysis?.durationMs ?: 0L,
+                        durationMs = analysis?.durationMs ?: AudioAnalyzer.durationMs(imported) ?: 0L,
                         waveform = analysis?.waveform ?: ""
                     )
                     tracks.add(track)
@@ -141,7 +141,7 @@ fun SlapApp() {
                     val analysis = withContext(Dispatchers.Default) {
                         AudioAnalyzer.analyze(latest)
                     }
-                    val duration = analysis?.durationMs ?: elapsedMs
+                    val duration = analysis?.durationMs ?: AudioAnalyzer.durationMs(latest) ?: elapsedMs
                     tracks.add(
                         VoiceTrack.create(
                             latest,
