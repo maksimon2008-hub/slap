@@ -941,7 +941,7 @@ private fun InstrumentsView(modifier: Modifier = Modifier) {
 
 @Composable
 private fun EffectsView(modifier: Modifier = Modifier) {
-    val catalog = listOf("CHORUS", "STEREO DELAY", "PHASER", "GATE")
+    val catalog = listOf("CHORUS", "ECHO DELAY", "PHASER", "GATE")
     val names = rememberSaveable(saver = snapshotStateListSaver<String>()) {
         mutableStateListOf("PARAMETRIC EQ", "STUDIO COMPRESSOR", "PLATE REVERB", "TAPE SATURATION")
     }
@@ -1116,7 +1116,7 @@ private fun BrowserView(modifier: Modifier = Modifier) {
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  AUDIO FOUNDATION 0.4.3", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text("SLAP  /  AUDIO FOUNDATION 0.4.4", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.weight(1f))
         Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
     }
