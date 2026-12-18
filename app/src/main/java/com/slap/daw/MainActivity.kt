@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,14 +36,14 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val Bg = Color(0xFF080D0B)
-private val Panel = Color(0xFF101A15)
-private val Panel2 = Color(0xFF17251D)
-private val Line = Color(0xFF26382D)
-private val Green = Color(0xFF9BE3AE)
-private val Muted = Color(0xFF82958A)
-private val White = Color(0xFFEAF2EC)
-private val Red = Color(0xFFE46D68)
+private val Bg = Color(0xFF070C09)
+private val Panel = Color(0xFF0D1711)
+private val Panel2 = Color(0xFF14231A)
+private val Line = Color(0xFF294333)
+private val Green = Color(0xFFB7F36B)
+private val Muted = Color(0xFF8A9B8F)
+private val White = Color(0xFFF0F5EF)
+private val Red = Color(0xFFFF6B70)
 
 private fun <T : Any> snapshotStateListSaver() = listSaver<SnapshotStateList<T>, T>(
     save = { stateList -> stateList.toList() },
@@ -162,9 +163,18 @@ fun SlapApp() {
     }
 
     val pages = listOf("ARRANGEMENT", "SESSION", "PIANO ROLL", "MIXER", "INSTRUMENTS", "EFFECTS", "BROWSER")
-    BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(
+                listOf(Color(0xFF111D15), Bg, Color(0xFF080D0A))
+            )
+        )
+    ) {
         val wide = maxWidth > maxHeight
-        Column(Modifier.fillMaxSize().padding(if (wide) 12.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(if (wide) 14.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 7.dp)
+        ) {
             Header(wide, projectName) { showSettings = true }
             Transport(
                 playing, recording, recordingStatus,
@@ -208,7 +218,7 @@ fun SlapApp() {
 
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    NavigationVertical(pages, page, { page = it }, Modifier.width(132.dp).fillMaxHeight())
+                    NavigationVertical(pages, page, { page = it }, Modifier.width(150.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo(projectName, meter, keySignature)
                         screenStateHolder.SaveableStateProvider(page) {
@@ -381,37 +391,82 @@ private fun SettingsSelector(
 
 @Composable
 private fun Header(wide: Boolean, projectName: String, onSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF87918B)), contentAlignment = Alignment.Center) {
-            Text("S", color = Color.White, fontWeight = FontWeight.Black, fontSize = 23.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text("SLAP", color = White, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 17.sp)
-            Text("PERSONAL AUDIO WORKSTATION", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
-        }
-        Spacer(Modifier.weight(1f))
-        Column(modifier = Modifier.widthIn(max = if (wide) 190.dp else 110.dp), horizontalAlignment = Alignment.End) {
-            Text(projectName, modifier = Modifier.fillMaxWidth(), color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text("VISUAL PREVIEW", color = Green, fontSize = 8.sp, letterSpacing = 1.sp)
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = if (wide) 62.dp else 56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF18291D), Panel, Color(0xFF101A14))))
+            .border(1.dp, Line.copy(alpha = .8f), RoundedCornerShape(18.dp))
+            .padding(horizontal = if (wide) 16.dp else 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(if (wide) 40.dp else 36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Green),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("S", color = Color(0xFF10170D), fontWeight = FontWeight.Black, fontSize = 27.sp)
         }
         Spacer(Modifier.width(12.dp))
-        IconButton(onClick = onSettings) {
-            Icon(Icons.Default.Settings, null, tint = Muted)
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("SLAP", color = White, fontWeight = FontWeight.Black, letterSpacing = 3.sp, fontSize = 20.sp)
+            Text("AUDIO WORKSTATION", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(
+            modifier = Modifier.widthIn(max = if (wide) 230.dp else 118.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+                Text("STUDIO WORKSPACE", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
+            Text(
+                projectName.uppercase(),
+                modifier = Modifier.fillMaxWidth(),
+                color = White,
+                fontSize = if (wide) 11.sp else 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End
+            )
+        }
+        Spacer(Modifier.width(if (wide) 12.dp else 5.dp))
+        Box(
+            Modifier.size(if (wide) 40.dp else 36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Panel2)
+                .border(1.dp, Line, RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.size(19.dp))
+            }
         }
     }
 }
 
 @Composable
 private fun Transport(playing: Boolean, recording: Boolean, recordingStatus: String, onPlay: () -> Unit, onRecord: () -> Unit, onStop: () -> Unit, onPause: () -> Unit, bpm: Int, meter: String, keySignature: String, elapsedSeconds: Int, wide: Boolean, onSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TransportButton("●", "REC", recording, Red, onRecord)
-        TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay)
-        TransportButton("Ⅱ", "PAUSE", false, Muted, onPause)
-        TransportButton("■", "STOP", false, Muted, onStop)
-        Spacer(Modifier.width(4.dp))
-        Box(Modifier.width(1.dp).height(28.dp).background(Line))
-        Spacer(Modifier.width(5.dp))
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .background(Panel)
+            .border(1.dp, Line.copy(alpha = .85f), RoundedCornerShape(17.dp))
+            .padding(if (wide) 10.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)
+    ) {
+        TransportButton("●", "REC", recording, Red, onRecord, wide)
+        TransportButton(if (playing) "Ⅱ" else "▶", if (playing) "PLAYING" else "PLAY", playing, Green, onPlay, wide)
+        TransportButton("Ⅱ", "PAUSE", false, Muted, onPause, wide)
+        TransportButton("■", "STOP", false, Muted, onStop, wide)
+        Spacer(Modifier.width(if (wide) 5.dp else 1.dp))
+        Box(Modifier.width(1.dp).height(if (wide) 38.dp else 30.dp).background(Line))
+        Spacer(Modifier.width(if (wide) 7.dp else 3.dp))
         val hours = (elapsedSeconds / 3600).toString().padStart(2, '0')
         val minutes = ((elapsedSeconds % 3600) / 60).toString().padStart(2, '0')
         val seconds = (elapsedSeconds % 60).toString().padStart(2, '0')
@@ -422,87 +477,250 @@ private fun Transport(playing: Boolean, recording: Boolean, recordingStatus: Str
         val beatsPerBar = (numerator * 4f / denominator).roundToInt().coerceAtLeast(1)
         val bar = totalBeats / beatsPerBar + 1
         val beat = totalBeats % beatsPerBar + 1
-        Column {
-            Text(hours + ":" + minutes + ":" + seconds, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text("BAR " + bar.toString().padStart(2, '0') + " : BEAT " + beat.toString().padStart(2, '0'),
-                color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-            Text(recordingStatus,
+        Column(
+            Modifier.widthIn(min = if (wide) 116.dp else 72.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                hours + ":" + minutes + ":" + seconds,
+                color = White,
+                fontSize = if (wide) 17.sp else 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = .5.sp
+            )
+            if (wide) {
+                Text(
+                    "BAR " + bar.toString().padStart(2, '0') + "  /  BEAT " + beat.toString().padStart(2, '0'),
+                    color = Muted, fontSize = 8.sp, letterSpacing = .7.sp
+                )
+            }
+            Text(
+                recordingStatus,
                 color = if (recording || recordingStatus.startsWith("TAKE SAVED")) Green else Muted,
-                fontSize = 6.sp, letterSpacing = .5.sp, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                fontSize = if (wide) 7.sp else 6.sp,
+                letterSpacing = .4.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         Spacer(Modifier.weight(1f))
-        Metric("BPM", bpm.toString())
-        Metric("METER", meter)
-        if (wide) Metric("KEY", keySignature)
-        IconButton(onClick = onSettings) {
-            Icon(Icons.Default.Tune, null, tint = Green)
+        Metric("BPM", bpm.toString(), wide)
+        if (wide) {
+            Metric("METER", meter, true)
+            Metric("KEY", keySignature, true)
+        }
+        Box(
+            Modifier.size(if (wide) 40.dp else 34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Panel2)
+                .border(1.dp, Line, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Tune, null, tint = Green, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun TransportButton(symbol: String, label: String, active: Boolean, tint: Color, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(9.dp)).background(if (active) tint.copy(alpha = .16f) else Panel2).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(symbol, color = tint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = if (active) tint else Muted, fontSize = 7.sp, letterSpacing = .7.sp)
+private fun TransportButton(
+    symbol: String,
+    label: String,
+    active: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+    wide: Boolean
+) {
+    val filled = active
+    Column(
+        Modifier.width(if (wide) 62.dp else 47.dp)
+            .height(if (wide) 48.dp else 42.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (filled) tint else Panel2)
+            .border(
+                1.dp,
+                if (filled) tint else if (tint == Red) Red.copy(alpha = .42f) else Line,
+                RoundedCornerShape(11.dp)
+            )
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(symbol, color = if (filled) Color(0xFF10170D) else tint, fontSize = if (wide) 17.sp else 15.sp, fontWeight = FontWeight.Black)
+        Text(
+            label,
+            color = if (filled) Color(0xFF10170D) else Muted,
+            fontSize = if (wide) 7.sp else 6.sp,
+            letterSpacing = .45.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
 @Composable
-private fun Metric(label: String, value: String) {
-    Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Muted, fontSize = 7.sp, letterSpacing = 1.sp)
-        Text(value, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private fun Metric(label: String, value: String, wide: Boolean) {
+    Column(
+        Modifier.clip(RoundedCornerShape(10.dp))
+            .background(Panel2)
+            .border(1.dp, Line.copy(alpha = .65f), RoundedCornerShape(10.dp))
+            .padding(horizontal = if (wide) 12.dp else 7.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(label, color = Muted, fontSize = 7.sp, letterSpacing = .8.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Green, fontSize = if (wide) 12.sp else 10.sp, fontWeight = FontWeight.Black)
     }
 }
 
 @Composable
 private fun NavigationVertical(pages: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Panel).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("WORKSPACE", color = Muted, fontSize = 8.sp, letterSpacing = 1.3.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
-        pages.forEach { item ->
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(Panel)
+            .border(1.dp, Line.copy(alpha = .8f), RoundedCornerShape(18.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("WORKSPACE", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+        }
+        pages.forEachIndexed { index, item ->
             val active = item == selected
+            val glyph = when (item) {
+                "ARRANGEMENT" -> "▤"
+                "SESSION" -> "▦"
+                "PIANO ROLL" -> "⌁"
+                "MIXER" -> "≋"
+                "INSTRUMENTS" -> "◈"
+                "EFFECTS" -> "✳"
+                else -> "▣"
+            }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(if (active) Panel2 else Color.Transparent)
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (active) Color(0xFF1D3322) else Color.Transparent)
+                    .border(1.dp, if (active) Green.copy(alpha = .28f) else Color.Transparent, RoundedCornerShape(11.dp))
                     .clickable { onSelect(item) }
-                    .padding(horizontal = 9.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = if (active) 12.dp else 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.width(3.dp).height(16.dp).clip(CircleShape).background(if (active) Green else Color.Transparent))
-                Spacer(Modifier.width(8.dp))
-                Text(item, color = if (active) Green else Muted, fontSize = 8.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                Box(
+                    Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                        .background(if (active) Green else Panel2),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(glyph, color = if (active) Color(0xFF10170D) else Muted, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        item,
+                        color = if (active) White else Muted,
+                        fontSize = 9.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    if (active) Text("ACTIVE VIEW", color = Green, fontSize = 6.sp, letterSpacing = .9.sp)
+                }
+                if (active) Text("●", color = Green, fontSize = 7.sp)
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("SLAP  /  0.3", color = Muted, fontSize = 7.sp, modifier = Modifier.padding(8.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF111F16)).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SLAP", color = White, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                Spacer(Modifier.weight(1f))
+                Text("0.5.3", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("LOCAL AUDIO ENGINE", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+            Row(Modifier.fillMaxWidth().height(13.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                listOf(5, 9, 7, 12, 8, 11, 6, 10, 4, 9, 12, 7, 10, 5, 8, 11).forEach { h ->
+                    Box(Modifier.weight(1f).height(h.dp).clip(CircleShape).background(Green.copy(alpha = .75f)))
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun Navigation(pages: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier) {
-    Row(modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(12.dp)).background(Panel).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState())
+            .clip(RoundedCornerShape(13.dp))
+            .background(Panel)
+            .border(1.dp, Line, RoundedCornerShape(13.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         pages.forEach { item ->
             val active = item == selected
-            Text(item, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Panel2 else Color.Transparent).clickable { onSelect(item) }.padding(horizontal = 11.dp, vertical = 10.dp), color = if (active) Green else Muted, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, letterSpacing = .5.sp, maxLines = 1)
+            Text(
+                item,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                    .background(if (active) Green else Color.Transparent)
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                color = if (active) Color(0xFF10170D) else Muted,
+                fontSize = 8.sp,
+                fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold,
+                letterSpacing = .65.sp,
+                maxLines = 1
+            )
         }
     }
 }
 
 @Composable
 private fun ProjectInfo(projectName: String, meter: String, keySignature: String) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("PROJECT / ", color = Muted, fontSize = 9.sp)
-        Text(projectName.uppercase(), modifier = Modifier.weight(1f), color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.width(8.dp))
-        Text("120 BARS", color = Muted, fontSize = 8.sp)
-        Spacer(Modifier.width(8.dp))
-        Text(meter, color = Muted, fontSize = 8.sp)
-        Spacer(Modifier.width(8.dp))
-        Text(keySignature, color = Green, fontSize = 8.sp)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+            .background(Panel2)
+            .border(1.dp, Line.copy(alpha = .7f), RoundedCornerShape(13.dp))
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("CURRENT PROJECT", color = Muted, fontSize = 7.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+            Text(
+                projectName.uppercase(),
+                color = White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        InfoPill("120 BARS", Muted)
+        InfoPill(meter, White)
+        InfoPill(keySignature, Green)
     }
+}
+
+@Composable
+private fun InfoPill(label: String, tint: Color) {
+    Text(
+        label,
+        Modifier.padding(start = 5.dp).clip(RoundedCornerShape(7.dp))
+            .background(Color(0xFF0B140E))
+            .border(1.dp, Line.copy(alpha = .55f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        color = tint,
+        fontSize = 7.sp,
+        fontWeight = FontWeight.Bold
+    )
 }
 
 @Composable
@@ -519,11 +737,11 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
     var status by rememberSaveable { mutableStateOf("READY  /  SELECT A CLIP") }
 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
-        .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(118.dp)) {
-                Text("TRACK / MIX", color = Muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
-                Text(names.size.toString() + " TRACKS", color = Green, fontSize = 7.sp)
+        .border(1.dp, Line, RoundedCornerShape(14.dp)).padding(11.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(142.dp)) {
+                Text("TRACK / MIX", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                Text(names.size.toString() + " TRACKS  /  8 CLIP SLOTS", color = Green, fontSize = 7.sp)
             }
             listOf("01", "05", "09", "13", "17", "21", "25", "29").forEachIndexed { i, bar ->
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -542,8 +760,8 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                     onSelect(index)
                     status = "TRACK SELECTED  /  " + name
                 }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(118.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(name, color = White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Column(Modifier.width(142.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(name, color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                         TrackToggle("M", muted[index], { muted[index] = !muted[index] })
                         TrackToggle("S", solo[index], { solo[index] = !solo[index] })
@@ -664,10 +882,17 @@ private fun TrackToggle(label: String, active: Boolean, onClick: () -> Unit, rec
 
 @Composable
 private fun Section(title: String, subtitle: String = "") {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(22.dp).clip(CircleShape).background(Green))
+        Spacer(Modifier.width(9.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+            }
+        }
         Spacer(Modifier.weight(1f))
-        Text(subtitle, color = Muted, fontSize = 8.sp)
+        Text("SLAP", color = Green.copy(alpha = .55f), fontSize = 7.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
     }
 }
 
@@ -1265,9 +1490,9 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
 
 @Composable
 private fun Footer(wide: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  AUDIO RECORDING 0.5.2", color = Muted, fontSize = 8.sp, letterSpacing = .8.sp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SLAP  /  AUDIO RECORDING 0.5.3", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
-        Text(if(wide) "TABLET WORKSPACE" else "MOBILE WORKSPACE", color = Green, fontSize = 8.sp, letterSpacing = .8.sp)
+        Text(if (wide) "TABLET STUDIO  •  LANDSCAPE" else "TOUCH STUDIO  •  PORTRAIT", color = Green, fontSize = 7.sp, letterSpacing = .8.sp, fontWeight = FontWeight.Bold)
     }
 }
