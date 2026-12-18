@@ -182,7 +182,10 @@ fun SlapApp() {
                     val started = AudioRecorder.start(context)
                     recording = started
                     status = if (started) "RECORDING VOCAL  /  48 KHZ" else "MICROPHONE START FAILED"
-                    if (!started) VoiceSessionPlayer.stop()
+                    if (!started) {
+                        playing = false
+                        VoiceSessionPlayer.stop()
+                    }
                 } else {
                     status = "PLAYING SESSION"
                 }
