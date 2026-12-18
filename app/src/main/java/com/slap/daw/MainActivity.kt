@@ -3,6 +3,7 @@ package com.slap.daw
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,7 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Bg = Color(0xFF070C09)
 private val Panel = Color(0xFF0D1711)
@@ -77,6 +81,7 @@ fun SlapApp() {
     val context = LocalContext.current
     val initialProject = remember { ProjectPreferences.load(context) }
     val screenStateHolder = rememberSaveableStateHolder()
+    val coroutineScope = rememberCoroutineScope()
 
     var page by rememberSaveable { mutableStateOf("ARRANGEMENT") }
     var playing by rememberSaveable { mutableStateOf(false) }
@@ -107,19 +112,43 @@ fun SlapApp() {
     val midiVelocities = rememberSaveable(saver = snapshotStateListSaver<Int>()) {
         initialProject.midiVelocities.toMutableStateList()
     }
+    val audioClips = rememberSaveable(saver = snapshotStateListSaver<String>()) {
+        initialProject.audioClips.toMutableStateList()
+    }
 
-    LaunchedEffect(projectName, bpm, meter, keySignature, midiNotes.toList(), midiVelocities.toList()) {
+    LaunchedEffect(projectName, bpm, meter, keySignature, midiNotes.toList(), midiVelocities.toList(), audioClips.toList()) {
         ProjectPreferences.save(
             context,
-            ProjectMetadata(projectName, bpm, meter, keySignature, midiNotes.toList(), midiVelocities.toList())
+            ProjectMetadata(
+                projectName,
+                bpm,
+                meter,
+                keySignature,
+                midiNotes.toList(),
+                midiVelocities.toList(),
+                audioClips.toList()
+            )
         )
     }
     LaunchedEffect(playing, recording, bpm, meter) {
         if (playing) {
+            val descriptors = audioClips.mapNotNull { AudioClipDescriptor.parse(it) }
+            val decodedClips = withContext(Dispatchers.IO) {
+                descriptors.mapNotNull { descriptor ->
+                    AudioClipWave.decode(
+                        File(descriptor.path),
+                        descriptor.trackIndex,
+                        descriptor.startStep,
+                        descriptor.gain
+                    )
+                }
+            }
+            AudioEngine.setAudioClips(decodedClips)
             AudioEngine.startSequencer(buildMidiSequence(midiNotes, midiVelocities), bpm, meter)
             AudioEngine.startMetronome(bpm, meter)
         } else {
             AudioEngine.stopSequencer()
+            AudioEngine.setAudioClips(emptyList())
             if (recording) AudioEngine.startMetronome(bpm, meter)
             else AudioEngine.stopMetronome()
         }
@@ -159,6 +188,35 @@ fun SlapApp() {
         onDispose {
             AudioEngine.stopAll()
             AudioRecorder.stop()
+        }
+    }
+
+    val addAudioClip: (File, (String) -> Unit) -> Unit = { source, report ->
+        if (playing) {
+            report("STOP PLAYBACK BEFORE INSERTING A CLIP")
+        } else {
+            coroutineScope.launch {
+                val track = selectedTrack.coerceIn(0, 31)
+                val existing = audioClips.mapNotNull { AudioClipDescriptor.parse(it) }
+                val occupiedSlots = existing
+                    .filter { it.trackIndex == track }
+                    .map { it.startStep / 64 }
+                    .toSet()
+                val slot = (0..7).firstOrNull { it !in occupiedSlots }
+                if (slot == null) {
+                    report("SELECT ANOTHER TRACK  /  THIS TRACK IS FULL")
+                } else {
+                    val decoded = withContext(Dispatchers.IO) {
+                        AudioClipWave.decode(source, track, slot * 64)
+                    }
+                    if (decoded == null) {
+                        report("NEED PCM16 WAV  /  MAX 2:46 PER CLIP")
+                    } else {
+                        audioClips.add(decoded.descriptor.encode())
+                        report("AUDIO CLIP ADDED  /  TRACK " + (track + 1) + "  /  BAR " + (slot * 4 + 1))
+                    }
+                }
+            }
         }
     }
 
@@ -222,7 +280,12 @@ fun SlapApp() {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProjectInfo(projectName, meter, keySignature)
                         screenStateHolder.SaveableStateProvider(page) {
-                            WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, recordingStatus, Modifier.weight(1f)) { selectedTrack = it }
+                            WorkspacePage(
+                            page, selectedTrack, keySignature, midiNotes, midiVelocities,
+                            audioClips, recordingStatus, Modifier.weight(1f),
+                            onTrackSelect = { selectedTrack = it },
+                            onAddAudioClip = addAudioClip
+                        )
                         }
                     }
                 }
@@ -230,7 +293,12 @@ fun SlapApp() {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
                 ProjectInfo(projectName, meter, keySignature)
                 screenStateHolder.SaveableStateProvider(page) {
-                    WorkspacePage(page, selectedTrack, keySignature, midiNotes, midiVelocities, recordingStatus, Modifier.weight(1f)) { selectedTrack = it }
+                    WorkspacePage(
+                            page, selectedTrack, keySignature, midiNotes, midiVelocities,
+                            audioClips, recordingStatus, Modifier.weight(1f),
+                            onTrackSelect = { selectedTrack = it },
+                            onAddAudioClip = addAudioClip
+                        )
                 }
             }
             Footer(wide)
@@ -258,18 +326,20 @@ private fun WorkspacePage(
     keySignature: String,
     notes: SnapshotStateList<String>,
     velocities: SnapshotStateList<Int>,
+    audioClips: SnapshotStateList<String>,
     recordingStatus: String,
     modifier: Modifier = Modifier,
-    onTrackSelect: (Int) -> Unit
+    onTrackSelect: (Int) -> Unit,
+    onAddAudioClip: (File, (String) -> Unit) -> Unit
 ) {
     when (page) {
-        "ARRANGEMENT" -> ArrangementView(selectedTrack, modifier) { onTrackSelect(it) }
+        "ARRANGEMENT" -> ArrangementView(selectedTrack, audioClips, modifier) { onTrackSelect(it) }
         "SESSION" -> SessionView(modifier)
         "PIANO ROLL" -> PianoRollView(keySignature, notes, velocities, modifier)
         "MIXER" -> MixerView(modifier)
         "INSTRUMENTS" -> InstrumentsView(modifier)
         "EFFECTS" -> EffectsView(modifier)
-        else -> BrowserView(recordingStatus, modifier)
+        else -> BrowserView(recordingStatus, modifier, onAddAudioClip)
     }
 }
 
@@ -724,7 +794,13 @@ private fun InfoPill(label: String, tint: Color) {
 }
 
 @Composable
-private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+private fun ArrangementView(
+    selected: Int,
+    audioClips: SnapshotStateList<String>,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit
+) {
+    val audioDescriptors = audioClips.mapNotNull { AudioClipDescriptor.parse(it) }
     val names = rememberSaveable(saver = snapshotStateListSaver<String>()) { mutableStateListOf("DRUM BUS", "MAIN VOCAL", "VOCAL DOUBLE", "BASS / SUB", "KEYS TEXTURE", "FX & ATMOS") }
     val colors = listOf(Green, Color(0xFF76B7D7), Color(0xFF9B8BD0), Color(0xFFD49A68), Color(0xFF6FB8A0), Color(0xFFB58B9B))
     val muted = rememberSaveable(saver = snapshotStateListSaver<Boolean>()) { mutableStateListOf(false, false, false, false, false, false) }
@@ -782,7 +858,10 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                 Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(8) { beat ->
                         val key = index.toString() + ":" + beat.toString()
-                        val hasClip = clipKeys.contains(key)
+                        val audioClip = audioDescriptors.firstOrNull {
+                            it.trackIndex == index && it.startStep / 64 == beat
+                        }
+                        val hasClip = clipKeys.contains(key) || audioClip != null
                         val selectedClipCell = selectedClip == key
                         Box(
                             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
@@ -805,8 +884,13 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                             if (hasClip) {
                                 Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
                                     verticalArrangement = Arrangement.Center) {
-                                    Text(if (index == 0) "DRUM" else if (index == 1 || index == 2) "VOCAL" else "CLIP",
-                                        color = tint, fontSize = 6.sp, maxLines = 1)
+                                    Text(
+                                        audioClip?.name?.substringBeforeLast(".")?.take(8)?.uppercase()
+                                            ?: if (index == 0) "DRUM" else if (index == 1 || index == 2) "VOCAL" else "CLIP",
+                                        color = if (audioClip != null) Green else tint,
+                                        fontSize = 6.sp,
+                                        maxLines = 1
+                                    )
                                     Spacer(Modifier.height(3.dp))
                                     Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
@@ -845,9 +929,20 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                     val parts = selectedClip.split(":")
                     val trackIndex = parts.getOrNull(0)?.toIntOrNull() ?: 0
                     val beatIndex = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                    val nextBeat = (0..7).map { (beatIndex + it + 1) % 8 }
-                        .firstOrNull { !clipKeys.contains(trackIndex.toString() + ":" + it) }
-                    if (nextBeat != null) {
+                    val selectedAudio = audioDescriptors.firstOrNull {
+                        it.trackIndex == trackIndex && it.startStep / 64 == beatIndex
+                    }
+                    val occupied = (
+                        audioDescriptors.filter { it.trackIndex == trackIndex }.map { it.startStep / 64 } +
+                            clipKeys.filter { it.substringBefore(":").toIntOrNull() == trackIndex }
+                                .mapNotNull { it.substringAfter(":").toIntOrNull() }
+                        ).toSet()
+                    val nextBeat = (0..7).firstOrNull { it !in occupied }
+                    if (nextBeat != null && selectedAudio != null) {
+                        audioClips.add(selectedAudio.copy(startStep = nextBeat * 64).encode())
+                        selectedClip = trackIndex.toString() + ":" + nextBeat
+                        status = "AUDIO CLIP DUPLICATED"
+                    } else if (nextBeat != null) {
                         val duplicate = trackIndex.toString() + ":" + nextBeat
                         clipKeys.add(duplicate)
                         selectedClip = duplicate
@@ -857,9 +952,21 @@ private fun ArrangementView(selected: Int, modifier: Modifier = Modifier, onSele
                 color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             Text("DEL", modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
                 .clickable {
-                    clipKeys.remove(selectedClip)
-                    status = "CLIP DELETED"
-                    selectedClip = clipKeys.firstOrNull() ?: ""
+                    val parts = selectedClip.split(":")
+                    val trackIndex = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                    val beatIndex = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    val selectedAudio = audioDescriptors.firstOrNull {
+                        it.trackIndex == trackIndex && it.startStep / 64 == beatIndex
+                    }
+                    if (selectedAudio != null) {
+                        audioClips.remove(selectedAudio.encode())
+                        status = "AUDIO CLIP REMOVED"
+                    } else {
+                        clipKeys.remove(selectedClip)
+                        status = "CLIP DELETED"
+                    }
+                    selectedClip = clipKeys.firstOrNull() ?: audioClips.mapNotNull { AudioClipDescriptor.parse(it) }
+                        .firstOrNull()?.let { it.trackIndex.toString() + ":" + (it.startStep / 64) } ?: ""
                 }.padding(horizontal = 8.dp, vertical = 7.dp),
                 color = Red, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             Text(snap, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Panel2)
@@ -1315,7 +1422,11 @@ private fun EffectsView(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) {
+private fun BrowserView(
+    recordingStatus: String,
+    modifier: Modifier = Modifier,
+    onAddAudioClip: (File, (String) -> Unit) -> Unit
+) {
     val context = LocalContext.current
     val userFiles = AudioLibrary.listUserAudio(context)
     val categories = listOf("KICKS & SNARES", "VOCAL ONE SHOTS", "SYNTH LOOPS", "ATMOSPHERES", "USER IMPORTS")
@@ -1469,19 +1580,34 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                                     browserMessage = "SAMPLE PREVIEW NOT CONNECTED YET"
                                 }
                             }.padding(horizontal = 10.dp, vertical = 7.dp))
-                    Text(if (selected == 4) "EXPORT" else "ADD TO TRACK",
-                        color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
+                    Text("ADD TO TRACK",
+                        color = if (selected == 4 && selectedTake != null) Green else Muted,
+                        fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                            .background(if (selected == 4) Green.copy(alpha = .12f) else Panel2)
                             .clickable {
                                 if (selected == 4 && selectedTake != null) {
-                                    pendingExportName = selectedTake.name
-                                    exportLauncher.launch(selectedTake.name)
+                                    TakePlayer.stop()
+                                    onAddAudioClip(selectedTake) { message -> browserMessage = message }
                                 } else if (selected == 4) {
-                                    browserMessage = "SELECT A RECORDED TAKE"
+                                    browserMessage = "SELECT A RECORDED OR IMPORTED AUDIO FILE"
                                 } else {
-                                    browserMessage = "CLIP IMPORT NOT CONNECTED YET"
+                                    browserMessage = "IMPORT A REAL AUDIO FILE TO CREATE A CLIP"
                                 }
-                            }.padding(horizontal = 10.dp, vertical = 7.dp))
+                            }.padding(horizontal = 8.dp, vertical = 7.dp))
+                    if (selected == 4) {
+                        Text("EXPORT",
+                            color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
+                                .clickable {
+                                    if (selectedTake != null) {
+                                        pendingExportName = selectedTake.name
+                                        exportLauncher.launch(selectedTake.name)
+                                    } else {
+                                        browserMessage = "SELECT A RECORDED TAKE"
+                                    }
+                                }.padding(horizontal = 8.dp, vertical = 7.dp))
+                    }
                 }
             }
         }
@@ -1491,7 +1617,7 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
 @Composable
 private fun Footer(wide: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SLAP  /  AUDIO RECORDING 0.5.3", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
+        Text("SLAP  /  AUDIO CLIP ENGINE 0.6.0", color = Muted, fontSize = 7.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
         Text(if (wide) "TABLET STUDIO  •  LANDSCAPE" else "TOUCH STUDIO  •  PORTRAIT", color = Green, fontSize = 7.sp, letterSpacing = .8.sp, fontWeight = FontWeight.Bold)
     }
