@@ -2,13 +2,13 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio recording alpha 0.5.2
+## Current milestone: Studio visual refresh 0.5.3
 
 - Adaptive landscape and portrait workspace layouts
 - Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
 - Workspace editor state is retained while switching tabs and during configuration changes
 - Project settings include selectable tempo, time signature and musical key; those values are reflected in the project strip, transport and Piano Roll
-- Browser sample search with filtered results and preview / queue feedback
+- Browser with searchable sample categories and local recorded/imported audio preview, import and export
 - Expandable Effects Rack with live effect bypass and wet controls
 - Arrangement timeline with selectable tracks and interactive Mute / Solo / Record-arm controls
 - Arrangement editor with an editable track list, clip creation, selection, duplication and deletion
@@ -31,8 +31,8 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Effects rack with per-slot bypass and wet controls
 - Browser with selectable sample categories and highlighted assets
 - Transport controls on the left
-- Custom minimalist grey-and-white S launcher icon
-- Dark emerald retro-futurist visual system
+- Custom dark-forest and neon-lime S launcher icon
+- Full dark-emerald / neon-lime visual refresh: redesigned brand header, transport strip, project card, navigation rail, active states and higher-contrast work panels
 
 This is an early audio alpha, not a complete DAW engine. AudioTrack renders the metronome, a looped 16-step MIDI pattern, built-in synth programs and the current DSP effect chain. Microphone takes are captured as 48 kHz mono WAV files. Recorded and imported audio is stored locally, can be previewed in Browser through Android MediaPlayer, and can be exported through the system Save dialog. Imported media is not yet scheduled as Arrangement clips or mixed with the MIDI sequencer. Multitrack arrangement playback, synchronized audio clip placement and MIDI recording are still pending.
 
