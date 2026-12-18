@@ -5,6 +5,7 @@ SLAP is a tablet-first Android recording studio focused on recording vocals over
 ## Current milestone: Voice Recording Studio 0.7.0
 
 - Single-screen, landscape-first voice recording workspace with continuous horizontal audio lanes
+- Russian-first recording interface with compact REC / PLAY transport labels
 - Import a beat or other audio file through Android's system picker
 - Play multiple audio tracks together using Android MediaPlayer, including device-supported MP3, M4A, AAC, OGG, FLAC and WAV formats
 - Press REC to start the imported session and capture the microphone at 48 kHz mono PCM WAV
@@ -27,7 +28,7 @@ Microphone takes are recorded as 48 kHz mono WAV. Recording over Bluetooth audio
 
 ## Product direction
 
-SLAP focuses on importing an existing beat, recording a vocal performance, layering takes, and managing continuous audio tracks. Piano Roll, MIDI sequencing, synth instruments, drum programming and generated metronome sounds are not part of the active recording workspace.
+SLAP focuses on importing an existing beat, recording a vocal performance, layering takes, and managing continuous audio tracks. The old MIDI/synth audio engine, Piano Roll, sequencer and legacy MIDI project preferences have been removed. There is no beat-writing or generated metronome path in this build.
 
 ## Build locally
 
