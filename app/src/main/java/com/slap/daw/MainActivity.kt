@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material.icons.Icons
@@ -128,6 +129,7 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var takeStartMs by remember { mutableLongStateOf(0L) }
     var takeBeforeRecording by remember { mutableStateOf<String?>(null) }
+    var splitMode by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -265,6 +267,16 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
         else status = "НЕТ РАЗРЕШЕНИЯ НА МИКРОФОН"
     }
 
+    LaunchedEffect(projectId) {
+        var lastTick = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(10_000L)
+            val now = android.os.SystemClock.elapsedRealtime()
+            ProjectLibrary.addWorkTime(context, projectId, now - lastTick)
+            lastTick = now
+        }
+    }
+
     LaunchedEffect(tracks.toList(), tempo) {
         VoiceProjectStore.save(context, projectId, tracks.toList(), tempo)
         ProjectLibrary.update(context, projectId, tracks.toList(), tempo)
@@ -311,6 +323,34 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
         }
         audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
         onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+    }
+
+    fun moveCursorTo(positionMs: Long) {
+        val safe = positionMs.coerceAtLeast(0L)
+        cursorMs = safe
+        playheadMs = safe
+        if (playing && !recording) VoiceSessionPlayer.seekToPosition(safe)
+    }
+
+    fun splitClipAt(positionMs: Long) {
+        if (playing || recording || busy) { status = "ОСТАНОВИ ВОСПРОИЗВЕДЕНИЕ ПЕРЕД РАЗРЕЗАНИЕМ"; return }
+        val clip = tracks.firstOrNull { it.id == selectedClipId }
+        if (clip == null) { status = "СНАЧАЛА ВЫБЕРИ КЛИП"; return }
+        val local = positionMs - clip.startMs
+        if (local < 80L || local > clip.durationMs - 80L) { status = "КУРСОР ДОЛЖЕН БЫТЬ ВНУТРИ КЛИПА"; return }
+        val right = clip.copy(
+            id = java.util.UUID.randomUUID().toString(), title = clip.title + " · 2",
+            startMs = positionMs, durationMs = clip.durationMs - local,
+            sourceOffsetMs = clip.sourceOffsetMs + local
+        )
+        val index = tracks.indexOfFirst { it.id == clip.id }
+        if (index >= 0) {
+            tracks[index] = clip.copy(durationMs = local)
+            tracks.add(index + 1, right)
+            selectedClipId = right.id
+            status = "КЛИП РАЗРЕЗАН НА ДВЕ ЧАСТИ"
+        }
+        splitMode = false
     }
 
     val onRecord = {
@@ -408,7 +448,24 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
                 cursorMs = cursorMs,
                 playheadMs = playheadMs,
                 selectedClipId = selectedClipId,
-                onCursorChange = { cursorMs = it.coerceAtLeast(0L); if (!playing && !recording) playheadMs = cursorMs },
+                onCursorChange = { moveCursorTo(it) },
+                splitMode = splitMode,
+                onToggleSplit = { splitMode = !splitMode },
+                onSplit = { splitClipAt(it) },
+                onTrimLeft = { clip, delta ->
+                    if (!playing && !recording) {
+                        val applied = delta.coerceIn(-clip.sourceOffsetMs, (clip.durationMs - 100L).coerceAtLeast(0L))
+                        val index = tracks.indexOfFirst { it.id == clip.id }
+                        if (index >= 0) tracks[index] = clip.copy(startMs = (clip.startMs + applied).coerceAtLeast(0L), durationMs = (clip.durationMs - applied).coerceAtLeast(100L), sourceOffsetMs = (clip.sourceOffsetMs + applied).coerceAtLeast(0L))
+                    }
+                },
+                onTrimRight = { clip, delta ->
+                    if (!playing && !recording) {
+                        val index = tracks.indexOfFirst { it.id == clip.id }
+                        val newDuration = (clip.durationMs + delta).coerceIn(100L, clip.durationMs)
+                        if (index >= 0) tracks[index] = clip.copy(durationMs = newDuration)
+                    }
+                },
                 onSelectClip = { selectedClipId = it },
                 onOpenChannel = { selectedClipId = it; showClipActions = true },
                 onMoveClip = { clip, deltaMs ->
@@ -440,7 +497,7 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
                 onImport = { if (!busy && !playing && !recording) importLauncher.launch(arrayOf("audio/*")) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SLAP  /  VOICE RECORDING STUDIO  0.8.1", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
+                Text("SLAP  /  VOICE RECORDING STUDIO  0.9.1", color = Muted, fontSize = 7.sp, letterSpacing = .8.sp)
                 Spacer(Modifier.weight(1f))
                 Text("КУРСОР → REC → НОВЫЙ КЛИП", color = Lime, fontSize = 7.sp)
             }
@@ -579,8 +636,9 @@ private fun ProjectBrowser(onOpen: (String) -> Unit, onCreate: (String) -> Unit)
                             Column(Modifier.weight(1f).clickable { onOpen(project.id) }.padding(vertical = 3.dp)) {
                                 Text(project.name, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(4.dp))
-                                Text("${project.trackCount} дорожек   ·   ${project.tempo} BPM", color = Muted, fontSize = 9.sp)
-                                Text("Изменён: " + java.text.SimpleDateFormat("dd.MM.yyyy  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 8.sp)
+                                Text("${project.trackCount} клипов   ·   ${project.tempo} BPM   ·   ${formatTime(project.audioDurationMs)}", color = Muted, fontSize = 9.sp)
+                                Text("Создан: " + java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(project.createdAt)) + "   ·   Изменён: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 8.sp)
+                                Text("Время в проекте: " + formatWorkTime(project.totalWorkMs), color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                             }
                             TextButton(onClick = { onOpen(project.id) }) { Text("ОТКРЫТЬ", color = Lime, fontSize = 9.sp) }
                             TextButton(onClick = { pendingDelete = project }) { Text("УДАЛИТЬ", color = RecordRed, fontSize = 9.sp) }
@@ -737,6 +795,11 @@ private fun ArrangementTimeline(
     playheadMs: Long,
     selectedClipId: String?,
     onCursorChange: (Long) -> Unit,
+    splitMode: Boolean,
+    onToggleSplit: () -> Unit,
+    onSplit: (Long) -> Unit,
+    onTrimLeft: (VoiceTrack, Long) -> Unit,
+    onTrimRight: (VoiceTrack, Long) -> Unit,
     onSelectClip: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
     onMoveClip: (VoiceTrack, Long) -> Unit,
@@ -762,9 +825,10 @@ private fun ArrangementTimeline(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("ПЛЕЙЛИСТ", color = White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text("ДВОЙНОЙ ТАП ПО КЛИПУ — КАНАЛ", color = Muted, fontSize = 7.sp)
+                Text(if (splitMode) "CUT: НАЖМИ НА КЛИП В МЕСТЕ РАЗРЕЗА" else "ТАП — КУРСОР · ДВОЙНОЙ ТАП — КАНАЛ", color = if (splitMode) Lime else Muted, fontSize = 7.sp)
             }
             Spacer(Modifier.weight(1f))
+            Text(if (splitMode) "ОТМЕНА CUT" else "✂ CUT", Modifier.clip(RoundedCornerShape(7.dp)).background(if (splitMode) Lime else Panel2).clickable { onToggleSplit() }.padding(horizontal = 9.dp, vertical = 7.dp), color = if (splitMode) Bg else Lime, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             Text(groups.size.toString() + " ДОРОЖЕК", color = Lime, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(7.dp))
             Text(
@@ -808,9 +872,19 @@ private fun ArrangementTimeline(
                     }
                 }
                 Canvas(Modifier.fillMaxSize()) {
-                    val x = cursorMs / 1000f * basePxPerSecond * density.density
+                    val x = playheadMs / 1000f * basePxPerSecond * density.density
                     drawLine(Lime, Offset(x, 0f), Offset(x, size.height), 2f)
                 }
+                Box(
+                    Modifier.offset { IntOffset((cursorMs / 1000f * basePxPerSecond * density.density).roundToInt() - 7, 0) }
+                        .width(14.dp).fillMaxHeight().draggable(
+                            orientation = Orientation.Horizontal,
+                            state = rememberDraggableState { delta ->
+                                val next = (cursorMs + (delta / density.density / basePxPerSecond * 1000f).roundToInt()).coerceAtLeast(0L)
+                                onCursorChange(next)
+                            }
+                        ).background(Lime.copy(alpha = .14f))
+                )
             }
         }
 
@@ -845,6 +919,10 @@ private fun ArrangementTimeline(
                         selectedClipId = selectedClipId,
                         scrollState = scroll,
                         onCursorChange = onCursorChange,
+                        splitMode = splitMode,
+                        onSplit = onSplit,
+                        onTrimLeft = onTrimLeft,
+                        onTrimRight = onTrimRight,
                         onSelectClip = onSelectClip,
                         onOpenChannel = onOpenChannel,
                         onMoveClip = onMoveClip,
@@ -869,6 +947,10 @@ private fun VoiceLane(
     selectedClipId: String?,
     scrollState: androidx.compose.foundation.ScrollState,
     onCursorChange: (Long) -> Unit,
+    splitMode: Boolean,
+    onSplit: (Long) -> Unit,
+    onTrimLeft: (VoiceTrack, Long) -> Unit,
+    onTrimRight: (VoiceTrack, Long) -> Unit,
     onSelectClip: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
     onMoveClip: (VoiceTrack, Long) -> Unit,
@@ -924,7 +1006,7 @@ private fun VoiceLane(
                         detectTapGestures { offset ->
                             val px = offset.x + scrollState.value
                             val ms = (px / density.density / pxPerSecond * 1000f).toLong()
-                            onCursorChange(ms)
+                            if (splitMode) onSplit(ms) else onCursorChange(ms)
                         }
                     }
                 ) {
@@ -951,7 +1033,11 @@ private fun VoiceLane(
                         selected = clip.id == selectedClipId,
                         onTap = { onSelectClip(clip.id) },
                         onDoubleTap = { onOpenChannel(clip.id) },
-                        onMove = { delta -> onMoveClip(clip, delta) }
+                        onMove = { delta -> onMoveClip(clip, delta) },
+                        onTrimLeft = { delta -> onTrimLeft(clip, delta) },
+                        onTrimRight = { delta -> onTrimRight(clip, delta) },
+                        splitMode = splitMode,
+                        onSplitAt = onSplit
                     )
                 }
             }
@@ -967,7 +1053,11 @@ private fun ClipBlock(
     selected: Boolean,
     onTap: () -> Unit,
     onDoubleTap: () -> Unit,
-    onMove: (Long) -> Unit
+    onMove: (Long) -> Unit,
+    onTrimLeft: (Long) -> Unit,
+    onTrimRight: (Long) -> Unit,
+    splitMode: Boolean,
+    onSplitAt: (Long) -> Unit
 ) {
     val density = LocalDensity.current
     var dragPx by remember(clip.id, clip.startMs) { mutableFloatStateOf(0f) }
@@ -989,6 +1079,12 @@ private fun ClipBlock(
                 )
             )
             .border(if (selected) 2.dp else 1.dp, if (selected) Lime else color.copy(alpha = .68f), RoundedCornerShape(7.dp))
+            .pointerInput(splitMode, clip.id, pxPerSecond) {
+                detectTapGestures(onTap = { offset ->
+                    if (splitMode) onSplitAt(clip.startMs + (offset.x / density.density / pxPerSecond * 1000f).toLong())
+                    else onTap()
+                }, onDoubleTap = { onDoubleTap() })
+            }
             .combinedClickable(onClick = onTap, onDoubleClick = onDoubleTap)
             .draggable(
                 orientation = Orientation.Horizontal,
@@ -1004,7 +1100,9 @@ private fun ClipBlock(
             )
             .padding(horizontal = 5.dp, vertical = 4.dp)
     ) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+        Box(Modifier.align(Alignment.CenterStart).width(9.dp).fillMaxHeight().background(Lime.copy(alpha = if (selected) .95f else .30f)).draggable(orientation = Orientation.Horizontal, state = rememberDraggableState { delta -> onTrimLeft((delta / density.density / pxPerSecond * 1000f).roundToInt().toLong()) }, enabled = selected))
+        Box(Modifier.align(Alignment.CenterEnd).width(9.dp).fillMaxHeight().background(Lime.copy(alpha = if (selected) .95f else .30f)).draggable(orientation = Orientation.Horizontal, state = rememberDraggableState { delta -> onTrimRight((delta / density.density / pxPerSecond * 1000f).roundToInt().toLong()) }, enabled = selected))
+        Column(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(clip.title, color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Canvas(Modifier.fillMaxWidth().weight(1f)) {
                 val peaks = clip.peaks()
@@ -1222,6 +1320,13 @@ private fun DeviceDropdown(
             }
         }
     }
+}
+
+private fun formatWorkTime(milliseconds: Long): String {
+    val totalMinutes = (milliseconds / 60_000L).coerceAtLeast(0L)
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин"
 }
 
 private fun formatTime(milliseconds: Long): String {
