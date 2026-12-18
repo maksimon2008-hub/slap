@@ -210,7 +210,8 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
                     } else {
                         "ВОКАЛЬНЫЙ КЛИП СОХРАНЁН В ДОРОЖКУ"
                     }
-                    VoiceProjectStore.save(context, tracks, tempo)
+                    VoiceProjectStore.save(context, projectId, tracks, tempo)
+                    ProjectLibrary.update(context, projectId, tracks, tempo)
                 } else {
                     status = "НОВЫЙ КЛИП НЕ СОХРАНЁН"
                 }
