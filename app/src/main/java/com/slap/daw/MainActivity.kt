@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -721,6 +722,7 @@ private fun VoiceLane(
     onToggleMute: () -> Unit,
     onDelete: (VoiceTrack) -> Unit
 ) {
+    val density = LocalDensity.current
     val first = clips.first()
     val roleColor = when (first.role) {
         "BEAT" -> BeatColor
@@ -804,6 +806,7 @@ private fun VoiceLane(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ClipBlock(
     clip: VoiceTrack,
