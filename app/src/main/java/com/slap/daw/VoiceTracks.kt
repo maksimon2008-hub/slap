@@ -113,7 +113,9 @@ object ProjectLibrary {
     private fun root(context: Context) = File(context.filesDir, DIRECTORY).apply { mkdirs() }
     private fun dir(context: Context, id: String) = File(root(context), id)
     private fun metaFile(context: Context, id: String) = File(dir(context, id), "project.meta")
-    fun list(context: Context): List<SlapProject> = root(context).listFiles()
+    fun list(context: Context): List<SlapProject> {
+        migrateLegacyProject(context)
+        return root(context).listFiles()
         ?.filter { it.isDirectory }?.mapNotNull { folder ->
             try {
                 val lines = File(folder, "project.meta").readLines(Charsets.UTF_8)
@@ -123,6 +125,20 @@ object ProjectLibrary {
                     lines.getOrNull(3)?.toIntOrNull()?.coerceIn(40, 240) ?: 120)
             } catch (_: Exception) { null }
         }?.sortedByDescending { it.updatedAt } ?: emptyList()
+    }
+
+    private fun migrateLegacyProject(context: Context) {
+        if (root(context).listFiles()?.any { it.isDirectory } == true) return
+        val legacy = context.getSharedPreferences("slap_voice_project", Context.MODE_PRIVATE)
+        val oldTracks = legacy.getString("tracks", null) ?: return
+        val id = UUID.randomUUID().toString()
+        if (!dir(context, id).mkdirs()) return
+        val tempo = legacy.getInt("tempo", 120).coerceIn(40, 240)
+        writeMeta(context, SlapProject(id, "Мой первый проект", System.currentTimeMillis(), oldTracks.split("\n").size, tempo))
+        context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit()
+            .putString("tracks", oldTracks).putInt("tempo", tempo).commit()
+    }
+
     fun create(context: Context, name: String): SlapProject? {
         val clean = name.trim().take(48)
         if (clean.isBlank()) return null
@@ -135,6 +151,15 @@ object ProjectLibrary {
     }
     fun delete(context: Context, id: String): Boolean {
         if (id.isBlank() || !dir(context, id).isDirectory) return false
+        val ownedTracks = VoiceProjectStore.load(context, id)
+        val otherPaths = list(context).filter { it.id != id }
+            .flatMap { VoiceProjectStore.load(context, it.id) }.map { it.path }.toSet()
+        ownedTracks.map { it.path }.filter { it !in otherPaths }.forEach { path ->
+            try {
+                File(path).delete()
+                File(path + ".pre-normalize").delete()
+            } catch (_: Exception) { }
+        }
         context.getSharedPreferences("slap_voice_project_" + id, Context.MODE_PRIVATE).edit().clear().commit()
         return dir(context, id).deleteRecursively()
     }
