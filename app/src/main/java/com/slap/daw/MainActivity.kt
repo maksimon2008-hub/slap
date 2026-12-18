@@ -68,19 +68,53 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Bg = Color(0xFF080D0A)
-private val Panel = Color(0xFF101A14)
-private val Panel2 = Color(0xFF17251C)
-private val Line = Color(0xFF2A3D30)
-private val Lime = Color(0xFFB7F36B)
-private val IconLime = Color(0xFFB5E87C)
-private val White = Color(0xFFF0F5EF)
-private val Muted = Color(0xFF83938A)
+
+private data class SlapThemePalette(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val bg: Color,
+    val panel: Color,
+    val panel2: Color,
+    val line: Color,
+    val accent: Color,
+    val muted: Color,
+    val icon: Color
+)
+
+private val slapThemes = listOf(
+    SlapThemePalette("default", "DEFAULT", "Текущая SLAP", Color(0xFF080D0A), Color(0xFF101A14), Color(0xFF17251C), Color(0xFF2A3D30), Color(0xFFB7F36B), Color(0xFF83938A), Color(0xFFB5E87C)),
+    SlapThemePalette("solar", "SOLAR", "Тёплый солнечный свет", Color(0xFF100B08), Color(0xFF21150F), Color(0xFF2D1D13), Color(0xFF58351D), Color(0xFFFFB84D), Color(0xFFB99A7A), Color(0xFFFFD078)),
+    SlapThemePalette("neptune", "NEPTUNE", "Глубокий океанический синий", Color(0xFF060D18), Color(0xFF0D1A2B), Color(0xFF13263B), Color(0xFF24445E), Color(0xFF63C9F4), Color(0xFF829CB3), Color(0xFF8EDBFA)),
+    SlapThemePalette("lunar", "LUNAR", "Холодный лунный графит", Color(0xFF0A0C12), Color(0xFF171B25), Color(0xFF222938), Color(0xFF3A465A), Color(0xFFD6E0F5), Color(0xFF929FB5), Color(0xFFE6ECF8)),
+    SlapThemePalette("breeze", "BREEZE", "Спокойный морской бриз", Color(0xFF071211), Color(0xFF102321), Color(0xFF18312E), Color(0xFF2C514A), Color(0xFF7FE3C1), Color(0xFF87AAA1), Color(0xFF9BF0D2))
+)
+
+private var Bg = Color(0xFF080D0A)
+private var Panel = Color(0xFF101A14)
+private var Panel2 = Color(0xFF17251C)
+private var Line = Color(0xFF2A3D30)
+private var Lime = Color(0xFFB7F36B)
+private var IconLime = Color(0xFFB5E87C)
+private var White = Color(0xFFF0F5EF)
+private var Muted = Color(0xFF83938A)
 private val RecordRed = Color(0xFFFF6570)
-private val BeatColor = Color(0xFFB7F36B)
+private var BeatColor = Color(0xFFB7F36B)
 private val VocalColor = Color(0xFF72C6D9)
 private val ImportColor = Color(0xFFB59BE8)
 private const val KEY_BPM_URL = "https://vocalremover.org/key-bpm-finder"
+
+private fun applySlapTheme(id: String) {
+    val theme = slapThemes.firstOrNull { it.id == id } ?: slapThemes.first()
+    Bg = theme.bg
+    Panel = theme.panel
+    Panel2 = theme.panel2
+    Line = theme.line
+    Lime = theme.accent
+    IconLime = theme.icon
+    Muted = theme.muted
+    BeatColor = theme.accent
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,24 +128,41 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SlapApp() {
     val context = LocalContext.current
+    val appPrefs = remember { context.getSharedPreferences("slap_app_settings", android.content.Context.MODE_PRIVATE) }
+    var selectedTheme by remember { mutableStateOf(appPrefs.getString("theme", "default") ?: "default") }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
+    applySlapTheme(selectedTheme)
+    SideEffect {
+        (context as? ComponentActivity)?.window?.let { window ->
+            val color = Bg.toArgb()
+            window.statusBarColor = color
+            window.navigationBarColor = color
+        }
+    }
     if (activeProjectId == null) {
         ProjectBrowser(
+            themeId = selectedTheme,
             onOpen = { activeProjectId = it },
             onCreate = { name -> ProjectLibrary.create(context, name)?.let { activeProjectId = it.id } }
         )
     } else {
-        StudioScreen(projectId = activeProjectId!!, onExitProject = { activeProjectId = null })
+        StudioScreen(
+            projectId = activeProjectId!!,
+            themeId = selectedTheme,
+            onThemeChange = { id -> selectedTheme = id; appPrefs.edit().putString("theme", id).apply() },
+            onExitProject = { activeProjectId = null }
+        )
     }
 }
 
 @Composable
-private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
+private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (String) -> Unit, onExitProject: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tracks = remember(projectId) { VoiceProjectStore.load(context, projectId).toMutableStateList() }
 
     var tempo by remember(projectId) { mutableIntStateOf(VoiceProjectStore.loadTempo(context, projectId)) }
+    var mixer by remember(projectId) { mutableStateOf(MixerStore.load(context, projectId)) }
     var cursorMs by remember { mutableLongStateOf(0L) }
     var playheadMs by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
@@ -237,7 +288,7 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
         } else {
             status = "ЗАГРУЗКА СЕССИИ..."
         }
-        VoiceSessionPlayer.play(context, tracks.toList(), cursorMs) { ready ->
+        VoiceSessionPlayer.play(context, tracks.toList(), cursorMs, { ready ->
             if (!ready) {
                 playing = false
                 recording = false
@@ -257,7 +308,7 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
                     status = "ВОСПРОИЗВЕДЕНИЕ С ПОЗИЦИИ КУРСОРА"
                 }
             }
-        }
+        }, mixer)
     }
 
     val microphonePermission = rememberLauncherForActivityResult(
@@ -282,10 +333,16 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
         ProjectLibrary.update(context, projectId, tracks.toList(), tempo)
     }
 
+    LaunchedEffect(mixer) {
+        MixerStore.save(context, projectId, mixer)
+        VoiceSessionPlayer.updateMix(playheadMs, tracks.toList(), mixer)
+    }
+
     LaunchedEffect(playing, recording) {
         while (playing || recording) {
             val position = VoiceSessionPlayer.positionMs()
             playheadMs = position
+            if (playing) VoiceSessionPlayer.updateMix(position, tracks.toList(), mixer)
             if (playing) cursorMs = position
             if (recording) {
                 livePeaks = AudioRecorder.liveWaveform()
@@ -516,9 +573,9 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
         )
     }
     if (showMixerDialog) {
-        InfoDialog(
-            title = "МИКШЕР",
-            message = "Панель микшера появится в следующем этапе. Сейчас дорожки играют напрямую через MASTER.",
+        MixerDialog(
+            mixer = mixer,
+            onMixerChange = { mixer = it },
             onDismiss = { showMixerDialog = false }
         )
     }
@@ -536,6 +593,10 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
             ClipActionsDialog(
                 clip = clip,
                 canUndo = AudioNormalizer.canUndo(File(clip.path)),
+                onClipChange = { updated ->
+                    val index = tracks.indexOfFirst { it.id == updated.id }
+                    if (index >= 0) tracks[index] = updated
+                },
                 onDismiss = { showClipActions = false },
                 onNormalize = {
                     showClipActions = false
@@ -573,6 +634,9 @@ private fun StudioScreen(projectId: String, onExitProject: () -> Unit) {
     }
     if (showSettingsDialog) {
         AudioSettingsDialog(
+            themeId = themeId,
+            selectedTheme = themeId,
+            onThemeChange = onThemeChange,
             deviceRevision = deviceRevision,
             onDeviceChanged = { deviceRevision++ },
             onDismiss = { showSettingsDialog = false },
@@ -601,7 +665,7 @@ private fun ProjectSessionHeader(projectName: String, onProjects: () -> Unit) {
 }
 
 @Composable
-private fun ProjectBrowser(onOpen: (String) -> Unit, onCreate: (String) -> Unit) {
+private fun ProjectBrowser(themeId: String, onOpen: (String) -> Unit, onCreate: (String) -> Unit) {
     val context = LocalContext.current
     val projects = remember { mutableStateListOf<SlapProject>().apply { addAll(ProjectLibrary.list(context)) } }
     var showCreate by remember { mutableStateOf(false) }
@@ -1179,6 +1243,7 @@ private fun RecordingMonitor(peaks: List<Float>, inputPeak: Float, positionMs: L
 private fun ClipActionsDialog(
     clip: VoiceTrack,
     canUndo: Boolean,
+    onClipChange: (VoiceTrack) -> Unit,
     onDismiss: () -> Unit,
     onNormalize: () -> Unit,
     onUndo: () -> Unit
@@ -1240,6 +1305,9 @@ private fun InfoDialog(title: String, message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun AudioSettingsDialog(
+    themeId: String,
+    selectedTheme: String,
+    onThemeChange: (String) -> Unit,
     deviceRevision: Int,
     onDeviceChanged: () -> Unit,
     onDismiss: () -> Unit,
