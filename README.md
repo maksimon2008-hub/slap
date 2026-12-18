@@ -1,42 +1,33 @@
-# SLAP — Personal Digital Audio Workstation
+# SLAP — Voice Recording Studio
 
-SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
+SLAP is a tablet-first Android recording studio focused on recording vocals over an existing beat. It is no longer presented as a beat-making workstation.
 
-## Current milestone: Audio Clip Engine alpha 0.6.0
+## Current milestone: Voice Recording Studio 0.7.0
 
-- Adaptive landscape and portrait workspace layouts
-- Project settings, Piano Roll note pattern and 16 velocity values are stored locally on the device
-- Workspace editor state is retained while switching tabs and during configuration changes
-- Project settings include selectable tempo, time signature and musical key; those values are reflected in the project strip, transport and Piano Roll
-- Browser with searchable sample categories and local recorded/imported audio preview, import and export
-- Expandable Effects Rack with live effect bypass and wet controls
-- Arrangement timeline with selectable tracks, audio clip placement, duplication, deletion and interactive Mute / Solo / Record-arm controls
-- Browser can place recorded or imported PCM16 WAV files on the selected Arrangement track; clips occupy the first free four-bar slot and persist with the project
-- Per-track Mute / Solo / Record-arm states and adjustable visual level
-- Audio output foundation using Android AudioTrack in stereo PCM at 48 kHz, with low-latency mode requested when supported
-- Arrangement PCM WAV playback is mixed sample-by-sample with the MIDI sequencer, synth voices, metronome and DSP chain
-- PCM16 WAV clips support mono/stereo sources from 8–96 kHz, resampled to 48 kHz for playback, up to 166 seconds per clip
-- Audible metronome click on Play, synchronized to BPM and time signature
-- Microphone recording with runtime permission request, mono PCM capture at 48 kHz and WAV take finalization
-- Recorded WAV takes are stored in the app-private recordings folder and listed in Browser under User Imports
-- Saved takes can be auditioned in Browser and exported through Android's Create Document system picker
-- WAV, MP3, M4A, AAC, OGG and FLAC imports can be copied into SLAP's private audio library via Android's system picker (codec support depends on the device)
-- Meter-aware one-bar MIDI sequencing from Piano Roll, with per-step velocity, looped playback on Play and live pattern updates without restarting the playhead
-- Short synthesized note audition when tapping a Piano Roll key cell
-- Four built-in synth programs with live waveform, cutoff, resonance and output controls
-- Realtime built-in DSP effects: EQ, compressor, reverb, saturation, echo delay, chorus, phaser and gate
-- Simulated transport clock and bar / beat display while Play or Record is active
-- Session matrix with selectable clips, scene launch states, add/delete clip controls
-- Piano Roll with a 12-pitch keyboard, 16-step note grid, Draw / Select modes, per-step velocity editing and adjustable snap display
-- Mixer with per-channel gain, mute / solo / left-center-right pan controls and level meters
-- Instrument rack with selectable generators and adjustable visual parameters
-- Effects rack with per-slot bypass and wet controls
-- Browser with selectable sample categories and highlighted assets
-- Transport controls on the left
-- Custom dark-forest and neon-lime S launcher icon
-- Full dark-emerald / neon-lime visual refresh: redesigned brand header, transport strip, project card, navigation rail, active states and higher-contrast work panels
+- Single-screen, landscape-first voice recording workspace with continuous horizontal audio lanes
+- Import a beat or other audio file through Android's system picker
+- Play multiple audio tracks together using Android MediaPlayer, including device-supported MP3, M4A, AAC, OGG, FLAC and WAV formats
+- Press REC to start the imported session and capture the microphone at 48 kHz mono PCM WAV
+- Each completed recording is added as a new VOCAL lane, aligned to the beginning of the session for overdubbing
+- Imported audio and recorded vocal takes are persisted locally in the project
+- Continuous timeline ruler, waveform overview, playhead and per-track mute / volume controls
+- Automatic beat analysis estimates tempo (BPM) and musical key after import
+- Audio waveform overview is generated from a short decoded section of the audio
+- Tracks can be removed from the project without deleting their local source files
+- Dark forest / neon-lime visual identity and tablet-first layout
+- Runtime microphone permission request and private local recording storage
 
-This is an early audio alpha, not a complete DAW engine. AudioTrack renders the metronome, a looped 16-step MIDI pattern, built-in synth programs, the current DSP effect chain and basic synchronized PCM WAV Arrangement clips. Recorded and imported audio is stored locally, can be previewed in Browser through Android MediaPlayer, and can be exported through the system Save dialog. Arrangement playback currently accepts uncompressed PCM16 WAV (mono or stereo, 8–96 kHz source); MP3, M4A, AAC, OGG and FLAC remain preview/import-only until a compressed-audio decoder is added. Each placed WAV clip is limited to about 2:46 to keep decoded audio memory bounded. Track mute/solo/volume, fades, time-stretching, MIDI recording and full-length transport positioning remain future work.
+## Audio and analysis notes
+
+Playback uses Android MediaPlayer for broad format support. All prepared tracks are started together, but timing is best-effort MediaPlayer synchronization rather than a sample-accurate professional multitrack engine. Use wired or low-latency headphones while recording vocals to reduce backing-track bleed and monitoring delay.
+
+The analyzer uses the audio decoders available on the device and examines up to 75 seconds for BPM and key estimation. Results are estimates, not guaranteed musical truth; half-time / double-time BPM interpretations and ambiguous tonal material can affect the result. Full file duration is read separately for timeline sizing where Android exposes the metadata.
+
+Microphone takes are recorded as 48 kHz mono WAV. Recording over Bluetooth audio can add monitoring latency; wired headphones are recommended. Physical latency and audio routing still need testing on the target tablet.
+
+## Product direction
+
+SLAP focuses on importing an existing beat, recording a vocal performance, layering takes, and managing continuous audio tracks. Piano Roll, MIDI sequencing, synth instruments, drum programming and generated metronome sounds are not part of the active recording workspace.
 
 ## Build locally
 
