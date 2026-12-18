@@ -8,7 +8,7 @@ import java.io.FileOutputStream
 
 object AudioLibrary {
     private const val MAX_IMPORT_BYTES = 512L * 1024L * 1024L
-    private val supportedExtensions = setOf("wav", "mp3", "m4a", "aac", "ogg", "flac")
+    private val supportedExtensions = setOf("wav", "mp3", "m4a", "aac", "ogg", "flac", "opus", "aiff", "aif", "3gp", "amr", "wma")
 
     fun listUserAudio(context: Context): List<File> {
         val imported = File(context.applicationContext.filesDir, "imports")
@@ -30,10 +30,27 @@ object AudioLibrary {
         val originalName = queryDisplayName(context, uri)
             ?: uri.lastPathSegment?.substringAfterLast("/")
             ?: "SLAP_AUDIO"
-        val extension = originalName.substringAfterLast('.', "").lowercase()
+        val rawExtension = originalName.substringAfterLast('.', "").lowercase()
+        val mime = resolver.getType(uri)?.lowercase().orEmpty()
+        val mimeExtension = when (mime.substringBefore(';')) {
+            "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+            "audio/mpeg" -> "mp3"
+            "audio/mp4", "audio/x-m4a" -> "m4a"
+            "audio/aac" -> "aac"
+            "audio/ogg", "application/ogg" -> "ogg"
+            "audio/flac", "audio/x-flac" -> "flac"
+            "audio/opus" -> "opus"
+            "audio/aiff", "audio/x-aiff" -> "aiff"
+            "audio/3gpp" -> "3gp"
+            "audio/amr" -> "amr"
+            "audio/x-ms-wma" -> "wma"
+            else -> ""
+        }
+        val extension = if (rawExtension in supportedExtensions) rawExtension else mimeExtension
         if (extension !in supportedExtensions) return null
 
-        val safeName = originalName
+        val normalizedName = if (rawExtension in supportedExtensions) originalName else "$originalName.$extension"
+        val safeName = normalizedName
             .replace(Regex("[^A-Za-z0-9._ -]"), "_")
             .trim()
             .takeLast(96)
