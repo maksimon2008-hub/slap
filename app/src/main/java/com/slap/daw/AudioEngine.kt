@@ -3,6 +3,7 @@ package com.slap.daw
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Process
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -46,6 +47,7 @@ object AudioEngine {
     @Volatile private var running = false
     @Volatile private var metronomeBpm = 0
     @Volatile private var beatsPerBar = 4
+    @Volatile private var metronomeRevision = 0
     @Volatile private var sequencerActive = false
     @Volatile private var sequenceRevision = 0
     private var sequenceNotes: List<MidiSequenceNote> = emptyList()
@@ -56,6 +58,7 @@ object AudioEngine {
     fun startMetronome(bpm: Int, meter: String) {
         metronomeBpm = bpm.coerceIn(40, 240)
         beatsPerBar = meter.substringBefore("/").toIntOrNull()?.coerceIn(1, 12) ?: 4
+        metronomeRevision += 1
         ensureStarted()
     }
 
@@ -103,6 +106,7 @@ object AudioEngine {
         val threadToStop: Thread?
         synchronized(lock) {
             metronomeBpm = 0
+            metronomeRevision += 1
             sequencerActive = false
             sequenceNotes = emptyList()
             sequenceRevision += 1
@@ -160,8 +164,13 @@ object AudioEngine {
             track.play()
             audioTrack = track
             running = true
-            val worker = Thread({ renderLoop(track) }, "SLAP-AudioEngine").apply {
-                priority = Thread.MAX_PRIORITY
+            val worker = Thread({
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+                } catch (_: SecurityException) {
+                }
+                renderLoop(track)
+            }, "SLAP-AudioEngine").apply {
                 isDaemon = true
                 start()
             }
@@ -178,6 +187,7 @@ object AudioEngine {
         var clickPhase = 0.0
         var clickFrequency = 1400.0
         var beatIndex = 0
+        var localMetronomeRevision = -1
         var idleFrames = 0L
         var localSequenceRevision = -1
         var nextSequenceFrame = 0L
@@ -236,6 +246,12 @@ object AudioEngine {
                             if (voice.releasing && voice.amplitude <= 0.0005) iterator.remove()
                         }
 
+                        if (localMetronomeRevision != metronomeRevision) {
+                            localMetronomeRevision = metronomeRevision
+                            nextBeatFrame = absoluteFrame
+                            beatIndex = 0
+                            clickFramesLeft = 0
+                        }
                         val tempo = metronomeBpm
                         if (tempo > 0) {
                             val framesPerBeat = max(1, (SAMPLE_RATE * 60.0 / tempo).toLong())
