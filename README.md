@@ -2,7 +2,7 @@
 
 SLAP is a tablet-first Android DAW interface prototype, designed for landscape-first use with a dedicated portrait layout.
 
-## Current milestone: Audio foundation alpha 0.4.0
+## Current milestone: Audio foundation alpha 0.4.1
 
 - Adaptive landscape and portrait workspace layouts
 - Project settings are stored locally on the device; workspace editor state is retained while switching tabs and during configuration changes
@@ -14,6 +14,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Per-track Mute / Solo / Record-arm states and adjustable visual level
 - Audio output foundation using Android AudioTrack in stereo PCM at 48 kHz, with low-latency mode requested when supported
 - Audible metronome click on Play / Record, synchronized to BPM and time signature
+- One-bar 16-step MIDI note sequencing from Piano Roll, with per-step velocity and looped playback on Play
 - Short synthesized note audition when tapping a Piano Roll key cell
 - Simulated transport clock and bar / beat display while Play or Record is active
 - Session matrix with selectable clips, scene launch states, add/delete clip controls
@@ -26,7 +27,7 @@ SLAP is a tablet-first Android DAW interface prototype, designed for landscape-f
 - Custom minimalist grey-and-white S launcher icon
 - Dark emerald retro-futurist visual system
 
-This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Arrangement playback, microphone recording, clip audio playback, MIDI sequencing, instrument sound design, effect processing, sample import and export are not implemented yet.
+This is an early audio foundation, not a complete DAW engine. The metronome and Piano Roll note audition produce real audio. Multitrack arrangement playback, microphone recording, audio clip playback, MIDI recording, instrument sound design, effect processing, sample import and export are not implemented yet. The current MIDI sequencer plays the active Piano Roll pattern only.
 
 ## Build locally
 
