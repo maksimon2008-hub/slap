@@ -93,11 +93,11 @@ fun SlapApp() {
                 }
             } else {
                 Navigation(pages, page, { page = it }, Modifier.fillMaxWidth())
-                ProjectInfo(projectName)
+                ProjectInfo(projectName, meter, keySignature)
                 when (page) {
                     "ARRANGEMENT" -> ArrangementView(selectedTrack, Modifier.weight(1f)) { selectedTrack = it }
                     "SESSION" -> SessionView(Modifier.weight(1f))
-                    "PIANO ROLL" -> PianoRollView(Modifier.weight(1f))
+                    "PIANO ROLL" -> PianoRollView(keySignature, Modifier.weight(1f))
                     "MIXER" -> MixerView(Modifier.weight(1f))
                     "INSTRUMENTS" -> InstrumentsView(Modifier.weight(1f))
                     "EFFECTS" -> EffectsView(Modifier.weight(1f))
