@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -85,7 +86,6 @@ object AudioEngine {
             trackToRelease?.stop()
         } catch (_: IllegalStateException) {
         }
-        trackToRelease?.release()
         threadToStop?.interrupt()
     }
 
@@ -238,6 +238,4 @@ object AudioEngine {
             }
         }
     }
-
-    private fun Double.pow(exponent: Double): Double = kotlin.math.exp(this * exponent)
 }
