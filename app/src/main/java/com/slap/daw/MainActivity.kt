@@ -1093,6 +1093,32 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
     var query by rememberSaveable { mutableStateOf("") }
     var selectedAsset by rememberSaveable { mutableStateOf("808_KICK_DEEP.wav") }
     var browserMessage by rememberSaveable { mutableStateOf("SELECT A SAMPLE") }
+    var pendingExportName by rememberSaveable { mutableStateOf("") }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("audio/wav")
+    ) { uri ->
+        val source = recordings.firstOrNull { it.name == pendingExportName }
+        if (uri != null && source != null) {
+            val exported = try {
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Cannot open destination")
+                source.inputStream().use { input ->
+                    output.use { destination -> input.copyTo(destination) }
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+            browserMessage = if (exported) "EXPORTED  /  " + source.name else "EXPORT FAILED"
+        } else {
+            browserMessage = "EXPORT CANCELLED"
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { TakePlayer.stop() }
+    }
+    val selectedTake = recordings.firstOrNull { it.name == selectedAsset }
+    val takeIsPlaying = selectedTake?.let { TakePlayer.isActive(it) } == true
     val sourceAssets = when (selected) {
         0 -> listOf("808_KICK_DEEP.wav", "SNARE_DUST_04.wav", "CLAP_TIGHT_02.wav", "HAT_OPEN_07.wav")
         1 -> listOf("VOCAL_AH_01.wav", "BREATH_FX_03.wav", "CHOP_HIGH_02.wav", "ADLIB_TEXTURE.wav")
@@ -1178,14 +1204,37 @@ private fun BrowserView(recordingStatus: String, modifier: Modifier = Modifier) 
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(browserMessage, color = Muted, fontSize = 6.sp, modifier = Modifier.weight(1f), maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text("PREVIEW", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                    Text(if (takeIsPlaying) "STOP" else "PREVIEW", color = Green, fontSize = 7.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Green.copy(alpha = .12f))
-                            .clickable { browserMessage = if (selected == 4) "TAKE PLAYBACK NOT CONNECTED YET" else "SAMPLE PREVIEW NOT CONNECTED YET" }
-                            .padding(horizontal = 10.dp, vertical = 7.dp))
-                    Text("ADD TO TRACK", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                            .clickable {
+                                if (selected == 4 && selectedTake != null) {
+                                    if (takeIsPlaying) {
+                                        TakePlayer.stop()
+                                        browserMessage = "PLAYBACK STOPPED"
+                                    } else {
+                                        browserMessage = if (TakePlayer.play(selectedTake)) {
+                                            "PLAYING  /  " + selectedTake.name
+                                        } else {
+                                            "WAV PLAYBACK FAILED"
+                                        }
+                                    }
+                                } else {
+                                    browserMessage = "SAMPLE PREVIEW NOT CONNECTED YET"
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(if (selected == 4) "EXPORT WAV" else "ADD TO TRACK",
+                        color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Panel2)
-                            .clickable { browserMessage = "CLIP IMPORT NOT CONNECTED YET" }
-                            .padding(horizontal = 10.dp, vertical = 7.dp))
+                            .clickable {
+                                if (selected == 4 && selectedTake != null) {
+                                    pendingExportName = selectedTake.name
+                                    exportLauncher.launch(selectedTake.name)
+                                } else if (selected == 4) {
+                                    browserMessage = "SELECT A RECORDED TAKE"
+                                } else {
+                                    browserMessage = "CLIP IMPORT NOT CONNECTED YET"
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 7.dp))
                 }
             }
         }
