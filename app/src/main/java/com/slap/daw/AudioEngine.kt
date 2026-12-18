@@ -67,7 +67,12 @@ object AudioEngine {
     @Volatile private var synthResonance = 0.38
     @Volatile private var synthOutput = 0.74
     private var sequenceNotes: List<MidiSequenceNote> = emptyList()
-    private var effectSettings: List<AudioEffectSetting> = emptyList()
+    private var effectSettings: List<AudioEffectSetting> = listOf(
+        AudioEffectSetting("PARAMETRIC EQ", true, 0.65f),
+        AudioEffectSetting("STUDIO COMPRESSOR", false, 0.42f),
+        AudioEffectSetting("PLATE REVERB", false, 0.28f),
+        AudioEffectSetting("TAPE SATURATION", false, 0.58f)
+    )
 
     private var audioTrack: AudioTrack? = null
     private var renderThread: Thread? = null
@@ -376,7 +381,7 @@ object AudioEngine {
                                     val saturated = tanh(sample * drive) / tanh(drive)
                                     sample = sample * (1.0 - wet) + saturated * wet
                                 }
-                                "STEREO DELAY" -> {
+                                "ECHO DELAY" -> {
                                     val delayed = delayBuffer[delayIndex]
                                     delayBuffer[delayIndex] = sample + delayed * 0.38
                                     sample = sample * (1.0 - wet) + delayed * wet
