@@ -2,7 +2,10 @@ package com.slap.daw
 
 import android.content.Context
 import android.media.AudioDeviceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
@@ -382,6 +385,97 @@ object AudioRouteManager {
  * MediaPlayer still uses Android's platform decoder and clock. This supports seeking and
  * timeline offsets, but does not promise sample-accurate inter-track synchronization.
  */
+/**
+ * A looped, pre-rendered 4/4 click track. AudioTrack's static playback clock keeps
+ * the beat spacing in the audio domain instead of relying on coroutine delays.
+ */
+object SlapMetronome {
+    private const val SAMPLE_RATE = 48_000
+    private const val BEATS_PER_BAR = 4
+    private val lock = Any()
+    private var track: AudioTrack? = null
+
+    fun start(context: Context, bpm: Int, timelinePositionMs: Long) {
+        stop()
+        val safeBpm = bpm.coerceIn(40, 240)
+        val framesPerBeat = (SAMPLE_RATE * 60.0 / safeBpm).roundToInt().coerceAtLeast(1)
+        val totalFrames = framesPerBeat * BEATS_PER_BAR
+        val samples = ShortArray(totalFrames)
+        val clickFrames = (SAMPLE_RATE * 0.035).roundToInt().coerceAtLeast(1)
+
+        for (beat in 0 until BEATS_PER_BAR) {
+            val start = beat * framesPerBeat
+            val frequency = if (beat == 0) 1760.0 else 1180.0
+            val amplitude = if (beat == 0) 0.82 else 0.58
+            val length = minOf(clickFrames, framesPerBeat)
+            for (i in 0 until length) {
+                val envelope = kotlin.math.exp(-i.toDouble() / (SAMPLE_RATE * 0.009))
+                val wave = kotlin.math.sin(2.0 * Math.PI * frequency * i / SAMPLE_RATE)
+                val value = (wave * envelope * amplitude * Short.MAX_VALUE)
+                    .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                samples[start + i] = value.toShort()
+            }
+        }
+
+        val audioTrack = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size * 2)
+                .build()
+        } catch (_: Exception) {
+            return
+        }
+
+        try {
+            val written = audioTrack.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+            if (written != samples.size) {
+                audioTrack.release()
+                return
+            }
+            audioTrack.setLoopPoints(0, totalFrames - 1, -1)
+            val barDurationMs = 240_000.0 / safeBpm
+            val positionInBarMs = timelinePositionMs.coerceAtLeast(0L) % barDurationMs.toLong().coerceAtLeast(1L)
+            val startFrame = ((positionInBarMs / barDurationMs) * totalFrames)
+                .toInt().coerceIn(0, totalFrames - 1)
+            audioTrack.setPlaybackHeadPosition(startFrame)
+            AudioRouteManager.selectedOutput(context)?.let { audioTrack.setPreferredDevice(it) }
+            audioTrack.setVolume(0.72f)
+            synchronized(lock) {
+                track = audioTrack
+                audioTrack.play()
+            }
+        } catch (_: Exception) {
+            try { audioTrack.release() } catch (_: Exception) { }
+        }
+    }
+
+    fun stop() {
+        val old = synchronized(lock) {
+            val value = track
+            track = null
+            value
+        }
+        if (old != null) {
+            try { if (old.playState == AudioTrack.PLAYSTATE_PLAYING) old.pause() } catch (_: Exception) { }
+            try { old.flush() } catch (_: Exception) { }
+            try { old.release() } catch (_: Exception) { }
+        }
+    }
+}
+
 object VoiceSessionPlayer {
     private val lock = Any()
     private val handler = Handler(Looper.getMainLooper())
