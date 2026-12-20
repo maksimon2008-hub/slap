@@ -390,6 +390,10 @@ object VoiceSessionPlayer {
     private val scheduledStarts = mutableListOf<Runnable>()
     private val trackStartPositions = mutableMapOf<String, Long>()
     private val trackSourceOffsets = mutableMapOf<String, Long>()
+    // A MediaPlayer seek is asynchronous. Keep each track paused until its seek has
+    // completed and its timeline start position has actually been reached.
+    private val seekReady = mutableMapOf<String, Boolean>()
+    private val startNotBeforeMs = mutableMapOf<String, Long>()
     private var currentTracks: List<VoiceTrack> = emptyList()
     private var currentMixer: MixerSettings = MixerSettings.defaults()
     private var generation = 0
@@ -450,6 +454,12 @@ object VoiceSessionPlayer {
                         if (failed) -1 else {
                             players.clear()
                             players.putAll(candidates)
+                            seekReady.clear()
+                            startNotBeforeMs.clear()
+                            active.forEach { track ->
+                                seekReady[track.id] = true
+                                startNotBeforeMs[track.id] = maxOf(startPositionMs, track.startMs)
+                            }
                             startedAtMs = SystemClock.elapsedRealtime()
                             playing = true
                             1
@@ -469,15 +479,32 @@ object VoiceSessionPlayer {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 player.setPreferredDevice(outputDevice)
                             }
-                            if (localPosition > 0L) player.seekTo(localPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                            val requiredTimelinePosition = maxOf(startPositionMs, track.startMs)
+                            synchronized(lock) {
+                                seekReady[track.id] = localPosition <= 0L
+                                startNotBeforeMs[track.id] = requiredTimelinePosition
+                            }
+                            if (localPosition > 0L) {
+                                player.setOnSeekCompleteListener {
+                                    synchronized(lock) {
+                                        if (token == generation && players[track.id] === player) {
+                                            seekReady[track.id] = true
+                                            startIfReadyLocked(track.id, player)
+                                        }
+                                    }
+                                }
+                                player.seekTo(
+                                    localPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                    MediaPlayer.SEEK_CLOSEST_SYNC
+                                )
+                            }
                             val delayMs = (track.startMs - startPositionMs).coerceAtLeast(0L)
                             if (delayMs == 0L) {
-                                player.start()
+                                if (localPosition <= 0L) player.start()
                             } else {
                                 val task = Runnable {
-                                    val allowed = synchronized(lock) { token == generation && playing }
-                                    if (allowed) {
-                                        try { player.start() } catch (_: IllegalStateException) { }
+                                    synchronized(lock) {
+                                        if (token == generation) startIfReadyLocked(track.id, player)
                                     }
                                 }
                                 synchronized(lock) { scheduledStarts.add(task) }
@@ -524,6 +551,20 @@ object VoiceSessionPlayer {
 
     private fun tokenValue(): Int = generation
 
+    /** Must be called while holding [lock]. */
+    private fun startIfReadyLocked(id: String, player: MediaPlayer) {
+        if (!playing || players[id] !== player || seekReady[id] != true) return
+        val requiredPosition = startNotBeforeMs[id] ?: trackStartPositions[id] ?: 0L
+        if (positionMs() < requiredPosition) return
+        try {
+            if (!player.isPlaying) player.start()
+        } catch (_: IllegalStateException) {
+            // The player may still be transitioning internally; the next seek/start
+            // callback will retry without tearing down the whole session.
+        } catch (_: Exception) {
+        }
+    }
+
     fun seekToPosition(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
         synchronized(lock) {
@@ -535,23 +576,36 @@ object VoiceSessionPlayer {
             players.forEach { (id, player) ->
                 val trackStart = trackStartPositions[id] ?: 0L
                 val sourceOffset = trackSourceOffsets[id] ?: 0L
+                val local = (target - trackStart).coerceAtLeast(0L) + sourceOffset
+                startNotBeforeMs[id] = maxOf(target, trackStart)
+                seekReady[id] = false
                 try {
-                    if (target >= trackStart) {
-                        val local = target - trackStart + sourceOffset
-                        player.seekTo(local.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                        if (!player.isPlaying) player.start()
-                    } else {
-                        if (player.isPlaying) player.pause()
-                        player.seekTo(sourceOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                        val task = Runnable {
-                            synchronized(lock) {
-                                if (playing && players[id] === player) try { player.start() } catch (_: Exception) { }
+                    if (target < trackStart && player.isPlaying) player.pause()
+                    player.setOnSeekCompleteListener {
+                        synchronized(lock) {
+                            if (players[id] === player) {
+                                seekReady[id] = true
+                                startIfReadyLocked(id, player)
                             }
+                        }
+                    }
+                    player.seekTo(
+                        local.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        MediaPlayer.SEEK_CLOSEST_SYNC
+                    )
+                    if (target < trackStart) {
+                        val task = Runnable {
+                            synchronized(lock) { startIfReadyLocked(id, player) }
                         }
                         scheduledStarts.add(task)
                         handler.postDelayed(task, trackStart - target)
                     }
-                } catch (_: Exception) { }
+                } catch (_: Exception) {
+                    // Preserve the session if one decoder rejects a seek. Mark it ready
+                    // so its scheduled timeline start can still recover independently.
+                    seekReady[id] = true
+                    startIfReadyLocked(id, player)
+                }
             }
         }
     }
@@ -621,6 +675,8 @@ object VoiceSessionPlayer {
             val copy = (players.values + pendingPlayers).distinct()
             trackStartPositions.clear()
             trackSourceOffsets.clear()
+            seekReady.clear()
+            startNotBeforeMs.clear()
             currentTracks = emptyList()
             currentMixer = MixerSettings.defaults()
             players.clear()
