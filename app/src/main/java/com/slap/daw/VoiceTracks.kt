@@ -589,7 +589,7 @@ object VoiceSessionPlayer {
                                     }
                                 }
                                 player.seekTo(
-                                    localPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                    localPosition.coerceAtMost(Int.MAX_VALUE.toLong()),
                                     MediaPlayer.SEEK_CLOSEST_SYNC
                                 )
                             }
@@ -685,7 +685,7 @@ object VoiceSessionPlayer {
                         }
                     }
                     player.seekTo(
-                        local.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        local.coerceAtMost(Int.MAX_VALUE.toLong()),
                         MediaPlayer.SEEK_CLOSEST_SYNC
                     )
                     if (target < trackStart) {
