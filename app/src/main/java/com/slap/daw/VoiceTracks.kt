@@ -14,6 +14,7 @@ import android.os.SystemClock
 import java.io.File
 import java.util.Base64
 import java.util.UUID
+import kotlin.math.roundToInt
 
 data class VoiceTrack(
     val id: String,
