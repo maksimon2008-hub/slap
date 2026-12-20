@@ -230,6 +230,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
     var splitMode by remember { mutableStateOf(false) }
     var countInEnabled by remember { mutableStateOf(studioPrefs.getBoolean("count_in_enabled", false)) }
     var metronomeEnabled by remember { mutableStateOf(studioPrefs.getBoolean("metronome_enabled", false)) }
+    var metronomeSeekRevision by remember { mutableIntStateOf(0) }
     var countInActive by remember { mutableStateOf(false) }
     var countInBeat by remember { mutableIntStateOf(0) }
     var countInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -412,18 +413,11 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         }
     }
 
-    LaunchedEffect(playing, metronomeEnabled, tempo, countInActive) {
+    LaunchedEffect(playing, metronomeEnabled, tempo, countInActive, metronomeSeekRevision) {
         if (playing && metronomeEnabled && !countInActive) {
-            val beatMs = (60_000.0 / tempo.toDouble()).roundToInt().toLong().coerceAtLeast(120L)
-            var beat = 0
-            while (playing && metronomeEnabled && !countInActive) {
-                clickGenerator.startTone(
-                    if (beat % 4 == 0) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
-                    if (beat % 4 == 0) 70 else 45
-                )
-                beat++
-                delay(beatMs)
-            }
+            SlapMetronome.start(context, tempo, cursorMs)
+        } else {
+            SlapMetronome.stop()
         }
     }
 
@@ -480,6 +474,7 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         onDispose {
             AudioRecorder.stop()
             VoiceSessionPlayer.stop()
+            SlapMetronome.stop()
         }
     }
 
@@ -502,7 +497,10 @@ private fun StudioScreen(projectId: String, themeId: String, onThemeChange: (Str
         val safe = positionMs.coerceAtLeast(0L)
         cursorMs = safe
         playheadMs = safe
-        if (playing && !recording) VoiceSessionPlayer.seekToPosition(safe)
+        if (playing && !recording) {
+            VoiceSessionPlayer.seekToPosition(safe)
+            metronomeSeekRevision++
+        }
     }
 
     fun splitClipAt(positionMs: Long) {
