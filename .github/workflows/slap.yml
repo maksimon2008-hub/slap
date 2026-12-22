@@ -1,0 +1,35 @@
+name: SLAP Android APK
+on:
+  push:
+    branches: [slap-1.2]
+permissions:
+  contents: read
+concurrency:
+  group: slap-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test and build
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk SLAP-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SLAP-test.apk
+          sha256sum SLAP-test.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SLAP-test
+          path: SLAP-test.apk
+          if-no-files-found: error
