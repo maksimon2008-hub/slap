@@ -1,14 +1,43 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-    <application android:label="SLAP" android:icon="@drawable/mark" android:theme="@style/Studio"
+    <application android:label="SLAP 1.3" android:icon="@drawable/mark" android:theme="@style/Studio"
         android:allowBackup="false" android:dataExtractionRules="@xml/local_data" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true"
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.projects" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/project_paths"/>
+        </provider>
+        <activity android:launchMode="singleTask" android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/vnd.slap.project"/>
+                <data android:mimeType="application/x-slap"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/zip"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.slap"/>
+                <data android:pathPattern=".*\\..*\\.slap"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.slap.project"/>
+                <data android:mimeType="application/x-slap"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/zip"/>
             </intent-filter>
         </activity>
     </application>

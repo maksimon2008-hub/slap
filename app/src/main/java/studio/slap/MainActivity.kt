@@ -18,6 +18,8 @@ import kotlin.math.*
 
 class MainActivity: ComponentActivity() {
     lateinit var studio:Studio
+    val projectPicker=registerForActivityResult(OpenDocument()) { it?.let(studio::receiveProject) }
+    val projectWriter=registerForActivityResult(CreateDocument(Portable.MIME)) { it?.let(studio::writeProject) }
     val chooser=registerForActivityResult(OpenDocument()) { it?.let(studio::import) }
     val exporter=registerForActivityResult(CreateDocument("audio/wav")) { it?.let(studio::export) }
     val permission=registerForActivityResult(RequestPermission()) { allowed->
@@ -27,8 +29,13 @@ class MainActivity: ComponentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         studio=Studio(this)
-        studio.reload(state?.getString("project"))
+        studio.start(state?.getString("project"),if(state==null) incoming(intent) else null)
         setContent { App(studio) }
+    }
+    private fun incoming(i:android.content.Intent)=runCatching{i.projectUri()}.getOrNull()
+    override fun onNewIntent(intent:android.content.Intent) {
+        super.onNewIntent(intent)
+        incoming(intent)?.let(studio::receiveProject)
     }
     override fun onStart() { super.onStart(); studio.resume() }
     override fun onStop() { studio.suspendWork(); super.onStop() }
@@ -41,7 +48,7 @@ class MainActivity: ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 }
-enum class Panel { NONE, NEW, NAME, REMOVE, CLIP, LANE, TEMPO, INPUT, VOCAL, HELP }
+enum class Panel { NONE, NEW, NAME, REMOVE, CLIP, LANE, TEMPO, INPUT, VOCAL, HELP, FILES, IMPORT_PROJECT }
 enum class Mode { IDLE, PLAY, RECORD, PAUSED }
 
 @Stable
@@ -221,10 +228,64 @@ class Studio(val activity:MainActivity) {
                 busy=null
                 result.onSuccess(ok).onFailure {
                     android.util.Log.e("SLAP",label,it)
-                    tell("Ошибка · "+(it.message?:"Проверьте файл и свободное место").take(110))
+                    tell(when {
+                        it is ProjectError -> it.message?:"Проверьте файл"
+                        it is SecurityException -> "Нет доступа. Сохраните файл в Загрузки и откройте через SLAP"
+                        it.message?.contains("ENOSPC")==true -> "Не хватает места на устройстве"
+                        it is java.io.IOException -> "Не удалось прочитать или записать файл. Проверьте доступ и место"
+                        else -> "Ошибка · "+(it.message?:"Проверьте файл и свободное место").take(110)
+                    })
                 }
                 if(disposed && busy==null && !running) io.shutdown()
             }
+        }
+    }
+    private val files=ProjectFiles(activity)
+    var staged by mutableStateOf<Staged?>(null)
+        private set
+    fun start(id:String?,uri:Uri?) {
+        task("Открываем библиотеку",{files.clean();library.list()}) { all->
+            projects=all
+            if(uri!=null) receiveProject(uri) else all.find{it.id==id}?.let{open(it)}
+        }
+    }
+    fun dismissImport() {
+        val old=staged
+        staged=null
+        if(old!=null) io.execute { old.dir.deleteRecursively() }
+    }
+    fun receiveProject(uri:Uri) {
+        if(busy!=null || running || closing || panel!=Panel.NONE) {
+            tell("Завершите текущее действие и откройте .slap ещё раз")
+            return
+        }
+        save()
+        task("Проверяем .slap",{files.read(uri)}) {
+            staged=it
+            panel=Panel.IMPORT_PROJECT
+        }
+    }
+    fun acceptProject() {
+        val ready=staged?:return
+        staged=null
+        panel=Panel.NONE
+        save()
+        task("Добавляем проект",{library.install(ready)}) {
+            projects=listOf(it)+projects
+            themes=false;mixing=false
+            open(it)
+        }
+    }
+    fun writeProject(uri:Uri) {
+        save()
+        val s=song?:return
+        task("Сохраняем .slap",{files.export(s,library.dir(s),uri)}) {tell("Проект .slap сохранён")}
+    }
+    fun sendProject() {
+        save()
+        val s=song?:return
+        task("Упаковываем проект",{files.share(s,library.dir(s))}) { intent->
+            runCatching { activity.startActivity(intent) }.onFailure { tell("Нет приложения для отправки") }
         }
     }
     fun reload(id:String?=null) {
@@ -254,6 +315,7 @@ class Studio(val activity:MainActivity) {
     fun back() {
         when {
             busy!=null -> return
+            panel==Panel.IMPORT_PROJECT -> {dismissImport();panel=Panel.NONE}
             panel!=Panel.NONE -> panel=Panel.NONE
             themes -> themes=false
             mixing -> {mixing=false;save()}

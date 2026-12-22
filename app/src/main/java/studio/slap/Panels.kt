@@ -33,10 +33,13 @@ import kotlin.math.*
     val clip=song?.find(st.selected)
     val lane=song?.lanes?.getOrNull(song.armed)
     fun close(){
+        if(panel==Panel.IMPORT_PROJECT) st.dismissImport()
         if(panel==Panel.VOCAL && st.running) st.stop()
         st.panel=Panel.NONE
     }
     val title=when(panel) {
+        Panel.FILES -> if(song==null) "Файлы SLAP" else "Проект"
+        Panel.IMPORT_PROJECT -> "Открыть проект?"
         Panel.NEW -> "Новый проект"
         Panel.NAME -> "Название проекта"
         Panel.REMOVE -> "Удалить проект?"
@@ -57,6 +60,33 @@ import kotlin.math.*
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=10.dp)) {
                 when(panel) {
+                    Panel.FILES -> {
+                        if(song!=null) {
+                            T(song.name,18,p.ink,bold)
+                            Btn("save","Сохранить","Сохранить на устройстве",p.ink){close();st.save(true)}
+                            HorizontalDivider(color=p.line)
+                            Spacer(Modifier.height(12.dp))
+                            Note("В .slap войдут целые исходники, включая звук за границами обрезки, дорожки и эффекты.")
+                            Btn("export","Экспорт проекта","Сохранить как .slap",p.on,p.accent){
+                                close();st.save();st.activity.projectWriter.launch(projectName(song.name))
+                            }
+                            Btn("export","Поделиться проектом","Поделиться проектом",p.accent){close();st.sendProject()}
+                        } else {
+                            Note("Откройте проект из Загрузок или файла, который вам прислали. Все дорожки и эффекты останутся доступны для редактирования.")
+                        }
+                        Btn("import","Открыть .slap","Открыть .slap",p.accent,p.wash) {
+                            close();st.save();st.activity.projectPicker.launch(arrayOf("*/*"))
+                        }
+                    }
+                    Panel.IMPORT_PROJECT -> st.staged?.song?.let { incoming->
+                        T(incoming.name,19,p.ink,bold,lines=2)
+                        Spacer(Modifier.height(10.dp))
+                        Note("${incoming.bpm} BPM  ·  ${incoming.lanes.size} дор.  ·  ${clock(incoming.end)}")
+                        if(st.projects.any{it.id==incoming.id || it.name==incoming.name})
+                            Note("Похожий проект уже есть. Создадим отдельную копию.")
+                        else Note("Проект будет добавлен в библиотеку. Существующие записи останутся на месте.")
+                        Action("Добавить и открыть"){st.acceptProject()}
+                    }
                     Panel.NEW,Panel.NAME,Panel.TEMPO -> {
                         val bpm=panel==Panel.TEMPO
                         val new=panel==Panel.NEW

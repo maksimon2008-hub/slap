@@ -67,6 +67,7 @@ private fun worked(ms:Long):String {
             Row(Modifier.fillMaxWidth().height(if(tiny) 70.dp else 88.dp),verticalAlignment=Alignment.CenterVertically) {
                 Brand()
                 Spacer(Modifier.weight(1f))
+                Btn("import","Проекты .slap",if(tiny) "" else ".slap",p.accent,p.wash){st.panel=Panel.FILES}
                 Btn("help","Подсказки",color=p.sub){st.panel=Panel.HELP}
                 Btn("theme","Оформление",if(tiny) "" else p.name,p.ink,p.layer){st.themes=true}
             }

@@ -47,7 +47,7 @@ import kotlin.math.*
                     Btn("add","Добавить дорожку","Дорожка",p.ink,p.layer,!st.running){st.add()}
                     Spacer(Modifier.width(20.dp))
                 }
-                Btn("save","Сохранить проект",color=p.sub,enabled=!st.recording){st.save(true)}
+                Btn("save","Меню проекта и сохранение",color=p.accent,enabled=!st.recording){if(st.running) st.save(true) else st.panel=Panel.FILES}
                 Btn("export","Экспорт WAV",if(landscape) "WAV" else "",p.ink,enabled=song.end>0 && !st.running) {
                     st.activity.exporter.launch(song.name.replace('/','_')+".wav")
                 }
