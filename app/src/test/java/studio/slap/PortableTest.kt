@@ -79,10 +79,12 @@ class PortableTest {
         assertEquals(s,restored.copy(opened=s.opened))
         assertEquals(restored,lib.list().single())
         assertEquals(123,h.copy(h.list().first{it.reason==Reason.SAFETY},root).bpm)
-        h.snapshot(changed,Reason.AUTO,1)
+        assertFalse(h.snapshot(changed,Reason.AUTO,1))
+        assertTrue(h.snapshot(changed.copy(bpm=124),Reason.AUTO,1))
+        assertFalse(old.file.exists())
         assertEquals(1,h.list().count{it.reason==Reason.AUTO})
         assertEquals(3,h.list().size)
-        val corrupt=h.list().first()
+        val corrupt=h.list().single{it.reason==Reason.AUTO}
         corrupt.file.writeText("broken")
         assertThrows(ProjectError::class.java){h.restore(restored,corrupt,root)}
         assertEquals(restored,lib.list().single{it.id==s.id})
@@ -90,7 +92,7 @@ class PortableTest {
         assertEquals(2,h.list().size)
         lib.delete(restored)
         assertEquals(2,h.list().size)
-        assertEquals(123,h.copy(h.list().last(),root).bpm)
+        assertEquals(123,h.copy(h.list().single{it.reason==Reason.MANUAL},root).bpm)
     }
     @Test fun interruptedSnapshot() {
         val s=example()
