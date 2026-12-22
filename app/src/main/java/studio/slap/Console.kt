@@ -265,12 +265,13 @@ private fun dbAt(y:Float):Float {
     var w by rememberSaveable{mutableFloatStateOf(prefs.getFloat("w",760f))}
     var h by rememberSaveable{mutableFloatStateOf(prefs.getFloat("h",460f))}
     var full by rememberSaveable{mutableStateOf(false)}
+    var minimized by rememberSaveable{mutableStateOf(false)}
     fun save(){prefs.edit().putFloat("x",x).putFloat("y",y).putFloat("w",w).putFloat("h",h).apply()}
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val aw=maxWidth.value
         val ah=maxHeight.value
         val ww=if(full)aw else w.coerceIn(minOf(340f,aw),aw)
-        val hh=if(full)ah else h.coerceIn(minOf(330f,ah),ah)
+        val hh=if(full)ah else if(minimized)minOf(44f,ah) else h.coerceIn(minOf(330f,ah),ah)
         val xx=if(full)0f else x.coerceIn(0f,(aw-ww).coerceAtLeast(0f))
         val yy=if(full)0f else y.coerceIn(0f,(ah-hh).coerceAtLeast(0f))
         Column(Modifier.offset(xx.dp,yy.dp).size(ww.dp,hh.dp).shadow(16.dp,round).clip(round)
@@ -278,22 +279,23 @@ private fun dbAt(y:Float):Float {
             .pointerInput(Unit){awaitPointerEventScope{while(true){awaitPointerEvent()}}}) {
             Row(Modifier.fillMaxWidth().height(44.dp).background(p.layer),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).fillMaxHeight().pointerInput(full,aw,ah,ww,hh){
-                    if(!full) detectDragGestures(onDragStart={x=xx;y=yy},onDragEnd={save()},onDragCancel={save()}){change,d->
+                    if(!full) detectDragGestures(onDragStart={x=x.coerceIn(0f,(aw-ww).coerceAtLeast(0f));y=y.coerceIn(0f,(ah-hh).coerceAtLeast(0f))},onDragEnd={save()},onDragCancel={save()}){change,d->
                         change.consume()
                         x=(x+d.x.toDp().value).coerceIn(0f,(aw-ww).coerceAtLeast(0f))
                         y=(y+d.y.toDp().value).coerceIn(0f,(ah-hh).coerceAtLeast(0f))
                     }
                 }.padding(horizontal=12.dp),contentAlignment=Alignment.CenterStart){T("SLAP / MIXER",13,p.accent,bold)}
-                TextButton(onClick={full=!full},modifier=Modifier.semantics{contentDescription=if(full)"Восстановить размер" else "Развернуть микшер"}){Text(if(full)"❐" else "□",color=p.ink)}
+                TextButton(onClick={if(full)full=false else minimized=!minimized}){Text(if(minimized)"▣" else "−",color=p.ink)}
+                TextButton(onClick={minimized=false;full=!full},modifier=Modifier.semantics{contentDescription=if(full)"Восстановить размер" else "Развернуть микшер"}){Text(if(full)"❐" else "□",color=p.ink)}
                 TextButton(onClick={save();st.mixing=false},modifier=Modifier.semantics{contentDescription="Закрыть микшер"}){Text("×",color=p.ink)}
             }
-            Box(Modifier.weight(1f).fillMaxWidth()){MixerScreen(st)}
-            if(!full) Row(Modifier.fillMaxWidth().height(28.dp).background(p.layer),horizontalArrangement=Arrangement.End){
-                Box(Modifier.size(48.dp,28.dp).pointerInput(aw,ah,xx,yy){
-                    detectDragGestures(onDragStart={w=ww;h=hh},onDragEnd={save()},onDragCancel={save()}){change,d->
+            if(!minimized) Box(Modifier.weight(1f).fillMaxWidth()){MixerScreen(st)}
+            if(!full && !minimized) Row(Modifier.fillMaxWidth().height(28.dp).background(p.layer),horizontalArrangement=Arrangement.End){
+                Box(Modifier.size(48.dp,28.dp).pointerInput(aw,ah){
+                    detectDragGestures(onDragStart={w=w.coerceIn(minOf(340f,aw),aw);h=h.coerceIn(minOf(330f,ah),ah)},onDragEnd={save()},onDragCancel={save()}){change,d->
                         change.consume()
-                        w=(w+d.x.toDp().value).coerceIn(minOf(340f,aw-xx),aw-xx)
-                        h=(h+d.y.toDp().value).coerceIn(minOf(330f,ah-yy),ah-yy)
+                        w=(w+d.x.toDp().value).coerceIn(minOf(340f,aw-x.coerceIn(0f,(aw-w).coerceAtLeast(0f))),aw-xx)
+                        h=(h+d.y.toDp().value).coerceIn(minOf(330f,ah-y.coerceIn(0f,(ah-h).coerceAtLeast(0f))),ah-yy)
                     }
                 },contentAlignment=Alignment.Center){T("◢",18,p.sub,bold)}
             }
