@@ -38,6 +38,11 @@ import kotlin.math.*
         st.panel=Panel.NONE
     }
     val title=when(panel) {
+        Panel.BACKUPS -> "Резервные копии"
+        Panel.HISTORY -> "История копий"
+        Panel.VERSION -> "Версия проекта"
+        Panel.DELETE_COPY -> "Удалить копию?"
+        Panel.REPLACE -> "Заменить проект?"
         Panel.FILES -> if(song==null) "Файлы SLAP" else "Проект"
         Panel.IMPORT_PROJECT -> "Открыть проект?"
         Panel.NEW -> "Новый проект"
@@ -58,7 +63,7 @@ import kotlin.math.*
                 T(title,21,p.ink,bold,Modifier.weight(1f))
                 Btn("close","Закрыть",color=p.sub){close()}
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=10.dp)) {
+            Column(Modifier.verticalScroll(key(panel){rememberScrollState()}).padding(vertical=10.dp)) {
                 when(panel) {
                     Panel.FILES -> {
                         if(song!=null) {
@@ -77,6 +82,61 @@ import kotlin.math.*
                         Btn("import","Открыть .slap","Открыть .slap",p.accent,p.wash) {
                             close();st.save();st.activity.projectPicker.launch(arrayOf("*/*"))
                         }
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color=p.line)
+                        Btn("save","Резервные копии","Резервные копии",p.ink){st.refreshHistory(Panel.BACKUPS)}
+                    }
+                    Panel.BACKUPS -> {
+                        T(if(song==null)"Все проекты" else song.name,17,p.ink,bold)
+                        Note("${st.revisions.size} коп.  ·  ${spaceText(st.revisions.sumOf{it.bytes})} на устройстве")
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            T("Автокопии",16,p.ink,medium,Modifier.weight(1f))
+                            Switch(checked=st.autoCopies,onCheckedChange={st.settings(enabled=it)})
+                        }
+                        Note(if(st.autoCopies) "Для изменённых проектов во время работы. Дождёмся окончания записи." else "Новые автокопии отключены. История доступна.")
+                        T("Интервал, мин",14,p.sub)
+                        CopyChoices(listOf(5,10,20,30),st.interval){st.settings(minutes=it)}
+                        Spacer(Modifier.height(12.dp))
+                        T("Автокопий на проект",14,p.sub)
+                        CopyChoices(listOf(0,5,10,20),st.keep){st.settings(count=it)}
+                        Note(if(st.keep==0)"Без автоматического удаления. Копии хранятся в приложении. Перед удалением SLAP экспортируйте .slap."
+                        else "При следующей автокопии останутся последние ${st.keep} автокопий проекта. Ручные и защитные копии сохранятся.")
+                        HorizontalDivider(color=p.line)
+                        Btn("save","История","История копий",p.accent){st.refreshHistory(Panel.HISTORY)}
+                        if(song!=null) Action("Создать копию"){st.manual()}
+                        else Note("Чтобы сделать ручную копию, откройте проект и нажмите значок сохранения.")
+                    }
+                    Panel.HISTORY -> {
+                        if(st.revisions.isEmpty()) Note("Копий пока нет. Здесь появятся сохранённые версии проектов.")
+                        for(row in st.revisions) {
+                            Column(Modifier.fillMaxWidth().clip(round).clickable {
+                                st.choice=row;st.panel=Panel.VERSION
+                            }.padding(vertical=12.dp,horizontal=6.dp)) {
+                                if(song==null) T(row.title,16,p.ink,bold)
+                                T(stamp(row),15,p.accent,medium)
+                                T(row.reason.title+"  ·  "+spaceText(row.bytes),14,p.sub)
+                            }
+                            HorizontalDivider(color=p.line)
+                        }
+                        Btn("back","К настройкам","Настройки",p.sub){st.refreshHistory(Panel.BACKUPS)}
+                    }
+                    Panel.VERSION -> st.choice?.let { row->
+                        T(row.title,18,p.ink,bold)
+                        Note(stamp(row)+"  ·  "+spaceText(row.bytes))
+                        Btn("add","Открыть отдельно","Открыть как копию",p.on,p.accent){st.restoreCopy(true)}
+                        if(song!=null) Btn("undo","Восстановить","Восстановить версию",p.accent){st.panel=Panel.REPLACE}
+                        Btn("delete","Удалить копию","Удалить копию",p.rec){st.panel=Panel.DELETE_COPY}
+                        Btn("back","Назад","К истории",p.sub){st.panel=Panel.HISTORY}
+                    }
+                    Panel.REPLACE -> st.choice?.let { row->
+                        Note("Версия от ${stamp(row)} заменит текущий проект. Сначала SLAP сохранит его в истории как «До восстановления».")
+                        Action("Восстановить"){st.restoreCopy(false)}
+                        Btn("back","Отмена","Отмена",p.sub){st.panel=Panel.VERSION}
+                    }
+                    Panel.DELETE_COPY -> st.choice?.let { row->
+                        Note("Копия от ${stamp(row)} будет удалена навсегда. Проект останется на месте.")
+                        Action("Удалить копию",danger=true){st.forgetCopy()}
+                        Btn("back","Отмена","Отмена",p.sub){st.panel=Panel.VERSION}
                     }
                     Panel.IMPORT_PROJECT -> st.staged?.song?.let { incoming->
                         T(incoming.name,19,p.ink,bold,lines=2)
@@ -107,7 +167,7 @@ import kotlin.math.*
                         }
                     }
                     Panel.REMOVE -> {
-                        Note("«${st.pending?.name}» и все его локальные записи будут удалены без возможности восстановления. Исходный файл в памяти устройства останется.")
+                        Note("«${st.pending?.name}» будет удалён с локальными записями. Резервные копии и экспортированные файлы останутся.")
                         Action("Удалить",danger=true) { close();st.remove() }
                     }
                     Panel.CLIP -> if(clip!=null) {
@@ -199,7 +259,7 @@ import kotlin.math.*
                             "05   Сведение" to "M отключает дорожку, S оставляет выбранные дорожки. Коснитесь названия выбранной дорожки для подробных настроек. Снижайте громкость, если индикатор доходит до красного.",
                             "06   Микшер" to "Выделите фразу, откройте «Микшер», выберите канал и нажмите «На канал». Номер появится на клипе. По умолчанию бит попадает на 01, голос на 02. Каналы сходятся на мастере.",
                             "07   Эффекты" to "Автотюн работает на записанном сольном голосе. Выберите тональность бита. EQ и реверб обрабатывают весь канал. Кнопка FX позволяет сравнить звучание с эффектами и без. В наушники при записи голос идёт без автотюна.",
-                            "08   Сохранение" to "Проект хранится в приложении и удалится при его удалении. Нажмите стрелку вверх для экспорта стереомикса в WAV."
+                            "08   Сохранение" to "Проект хранится в приложении и удалится при его удалении. Нажмите стрелку вверх для экспорта стереомикса в WAV. Для переноса со всеми дорожками нажмите дискету → Сохранить как .slap. В этом же меню доступны резервные копии."
                         )
                         for((a,b) in tips){ T(a,15,p.accent,bold);Spacer(Modifier.height(6.dp));Note(b) }
                         Action("Понятно"){close()}
@@ -207,6 +267,22 @@ import kotlin.math.*
                     else -> {}
                 }
             }
+        }
+    }
+}
+
+private fun stamp(row:Revision)=java.text.SimpleDateFormat("dd.MM.yyyy  HH:mm:ss",java.util.Locale.getDefault()).format(java.util.Date(row.time))
+private fun spaceText(n:Long)=when {
+    n<1024*1024 -> "${(n+1023)/1024} КБ"
+    n<1024L*1024*1024 -> "%.1f МБ".format(n/1048576.0)
+    else -> "%.2f ГБ".format(n/1073741824.0)
+}
+@Composable private fun CopyChoices(values:List<Int>,picked:Int,choose:(Int)->Unit) {
+    val p=skin
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        for(value in values) {
+            val label=if(value==0)"Без лимита" else value.toString()
+            Btn("",label,label,if(value==picked)p.on else p.sub,if(value==picked)p.accent else p.layer){choose(value)}
         }
     }
 }

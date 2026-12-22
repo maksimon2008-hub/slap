@@ -66,4 +66,42 @@ class PortableTest {
         File(d,"project.tmp").writeText("{")
         assertEquals(s,lib.list().single())
     }
+    @Test fun versions() {
+        val s=example()
+        val h=History(File(root,"backups"),lib)
+        assertTrue(h.snapshot(s,Reason.AUTO))
+        assertFalse(h.snapshot(s.copy(head=400,opened=1,worked=99),Reason.AUTO))
+        val old=h.list().single()
+        val changed=s.copy(bpm=123)
+        lib.save(changed)
+        assertTrue(h.snapshot(changed,Reason.MANUAL))
+        val restored=h.restore(changed,old,root)
+        assertEquals(s,restored.copy(opened=s.opened))
+        assertEquals(restored,lib.list().single())
+        assertEquals(123,h.copy(h.list().first{it.reason==Reason.SAFETY},root).bpm)
+        h.snapshot(changed,Reason.AUTO,1)
+        assertEquals(1,h.list().count{it.reason==Reason.AUTO})
+        assertEquals(3,h.list().size)
+        val corrupt=h.list().first()
+        corrupt.file.writeText("broken")
+        assertThrows(ProjectError::class.java){h.restore(restored,corrupt,root)}
+        assertEquals(restored,lib.list().single{it.id==s.id})
+        h.remove(corrupt)
+        assertEquals(2,h.list().size)
+        lib.delete(restored)
+        assertEquals(2,h.list().size)
+        assertEquals(123,h.copy(h.list().last(),root).bpm)
+    }
+    @Test fun interruptedSnapshot() {
+        val s=example()
+        val folder=File(root,"backups")
+        val h=History(folder,lib)
+        h.snapshot(s,Reason.MANUAL)
+        val part=File(File(folder,s.id),".unfinished.part")
+        part.writeText("cut off")
+        h.clean()
+        assertFalse(part.exists())
+        assertEquals(1,h.list().size)
+        assertEquals(s,lib.list().single())
+    }
 }

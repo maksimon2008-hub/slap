@@ -36,9 +36,11 @@ private fun parse(bytes:ByteArray):JSONObject {
     return JSONObject(text)
 }
 private fun Song.wavNames():Set<String> {
+    ensure(console.all { it.name.length<=256 })
     ensure(name.isNotBlank() && name.length<=256 && id.length in 1..128)
     ensure(lanes.size in 1..512 && armed in lanes.indices && lanes.any{it.voice})
     ensure(bpm in 30..300 && head in 0..LIMIT && scroll in 0..LIMIT && zoom in .08f..1500f)
+    ensure(lanes.sumOf{it.clips.size}<=20000,"Слишком много клипов")
     val ids=hashSetOf<String>()
     val files=linkedSetOf<String>()
     for(l in lanes) {
@@ -54,7 +56,7 @@ private fun Song.wavNames():Set<String> {
     return files
 }
 private fun original(name:String)=name.removeSuffix(".wav")+".original"
-private fun verifyAudio(song:Song,dir:File) {
+internal fun verifyAudio(song:Song,dir:File) {
     val ends=song.lanes.flatMap{it.clips}.groupBy{it.file}
     for((name,clips) in ends) {
         val file=File(dir,name)
@@ -175,6 +177,13 @@ object Portable {
                 val meta=json("project.json",sums.getString("project.json"))
                 ensure(meta.getInt("format") in 1..2,"Обновите SLAP для этого проекта")
                 if(meta.getInt("format")==2) ensure(meta.getJSONArray("mixer").length()==BUS_COUNT+1)
+                val lanes=meta.getJSONArray("lanes")
+                ensure(lanes.length() in 1..512)
+                var count=0
+                for(i in 0 until lanes.length()) {
+                    count+=lanes.getJSONObject(i).getJSONArray("clips").length()
+                    ensure(count<=20000,"Слишком много клипов")
+                }
                 val song=Song.read(meta)
                 val names=song.wavNames().flatMap{n->
                     listOfNotNull(n,original(n).takeIf{"Audio/$it" in entries})

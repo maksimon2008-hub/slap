@@ -48,7 +48,7 @@ class MainActivity: ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 }
-enum class Panel { NONE, NEW, NAME, REMOVE, CLIP, LANE, TEMPO, INPUT, VOCAL, HELP, FILES, IMPORT_PROJECT }
+enum class Panel { NONE, NEW, NAME, REMOVE, CLIP, LANE, TEMPO, INPUT, VOCAL, HELP, FILES, IMPORT_PROJECT, BACKUPS, HISTORY, VERSION, DELETE_COPY, REPLACE }
 enum class Mode { IDLE, PLAY, RECORD, PAUSED }
 
 @Stable
@@ -168,8 +168,8 @@ class Studio(val activity:MainActivity) {
             if(removed.any{it.id==device?.id}) device=null
         }
     }
-    fun resume() { audio.registerAudioDeviceCallback(devices,main);active=true; mark=SystemClock.elapsedRealtime(); main.removeCallbacks(autosave); main.postDelayed(autosave,20000) }
-    fun suspendWork() { audio.unregisterAudioDeviceCallback(devices); stop(); save(); active=false; main.removeCallbacks(autosave) }
+    fun resume() { audio.registerAudioDeviceCallback(devices,main);active=true; mark=SystemClock.elapsedRealtime(); main.removeCallbacks(autosave); main.postDelayed(autosave,20000);scheduleCopies() }
+    fun suspendWork() { audio.unregisterAudioDeviceCallback(devices); stop(); save(); active=false; main.removeCallbacks(autosave);main.removeCallbacks(reminder) }
     private var disposed=false
     fun dispose() {
         disposed=true
@@ -207,6 +207,7 @@ class Studio(val activity:MainActivity) {
         follow=true
     }
     fun save(show:Boolean=false) {
+        if(swapping) return
         val s=song?:return
         val now=SystemClock.elapsedRealtime()
         val delta=if(active && mark!=0L) now-mark else 0
@@ -226,6 +227,7 @@ class Studio(val activity:MainActivity) {
             val result=runCatching { work() }
             main.post {
                 busy=null
+                swapping=false
                 result.onSuccess(ok).onFailure {
                     android.util.Log.e("SLAP",label,it)
                     tell(when {
@@ -240,11 +242,98 @@ class Studio(val activity:MainActivity) {
             }
         }
     }
+    private val history=History(File(activity.filesDir,"history"),library)
+    var autoCopies by mutableStateOf(prefs.getBoolean("backupOn",true))
+        private set
+    var interval by mutableIntStateOf(prefs.getInt("backupMinutes",10))
+        private set
+    var keep by mutableIntStateOf(prefs.getInt("backupLimit",0))
+        private set
+    var revisions by mutableStateOf(emptyList<Revision>())
+    var choice by mutableStateOf<Revision?>(null)
+    private var copying=false
+    private var swapping=false
+    private val reminder=object:Runnable {
+        override fun run() {
+            val current=song
+            if(!active || !autoCopies || current==null) return
+            if(recording || closing || copying || busy!=null || swapping) {
+                main.postDelayed(this,15000L)
+                return
+            }
+            val snap=current.copy(head=head,zoom=zoom,scroll=scroll)
+            val limit=keep
+            copying=true
+            io.execute {
+                val result=runCatching {
+                    if(prefs.getBoolean("backupOn",true)) history.snapshot(snap,Reason.AUTO,limit)
+                    else false
+                }
+                main.post {
+                    copying=false
+                    if(!disposed) {
+                        result.onFailure{tell("Автокопия не создана. "+(if(it is ProjectError)it.message else "Проверьте свободное место"))}
+                        if(result.getOrNull()==true && panel in listOf(Panel.HISTORY,Panel.BACKUPS)) refreshHistory()
+                    }
+                }
+            }
+            scheduleCopies()
+        }
+    }
+    private fun scheduleCopies() {
+        main.removeCallbacks(reminder)
+        if(active && song!=null && autoCopies && !disposed) main.postDelayed(reminder,interval*60000L)
+    }
+    fun settings(enabled:Boolean=autoCopies,minutes:Int=interval,count:Int=keep) {
+        autoCopies=enabled;interval=minutes;keep=count
+        prefs.edit().putBoolean("backupOn",enabled).putInt("backupMinutes",minutes)
+            .putInt("backupLimit",count).apply()
+        scheduleCopies()
+    }
+    fun refreshHistory(target:Panel=panel) {
+        val owner=song?.id
+        task("Загружаем историю",{history.list(owner)}) {
+            revisions=it;panel=target
+        }
+    }
+    fun manual() {
+        if(running) return
+        save()
+        val s=song?:return
+        task("Сохраняем резервную копию",{
+            history.snapshot(s,Reason.MANUAL)
+            history.list(s.id)
+        }) { revisions=it;panel=Panel.HISTORY;tell("Копия создана") }
+    }
+    fun forgetCopy() {
+        val row=choice?:return
+        val owner=song?.id
+        task("Удаляем копию",{history.remove(row);history.list(owner)}) {
+            revisions=it;choice=null;panel=Panel.HISTORY
+        }
+    }
+    fun restoreCopy(separate:Boolean) {
+        val row=choice?:return
+        if(running || busy!=null) return
+        save()
+        val current=song
+        panel=Panel.NONE
+        swapping=true
+        task("Восстанавливаем дорожки",{
+            if(separate || current==null) history.copy(row,files.work)
+            else history.restore(current,row,files.work)
+        }) { restored->
+            choice=null
+            song=null;assets=emptyMap();selected=null;mixing=false
+            projects=listOf(restored)+projects.filterNot{it.id==restored.id}
+            open(restored)
+        }
+    }
     private val files=ProjectFiles(activity)
     var staged by mutableStateOf<Staged?>(null)
         private set
     fun start(id:String?,uri:Uri?) {
-        task("Открываем библиотеку",{files.clean();library.list()}) { all->
+        task("Открываем библиотеку",{files.clean();history.clean();library.list()}) { all->
             projects=all
             if(uri!=null) receiveProject(uri) else all.find{it.id==id}?.let{open(it)}
         }
@@ -309,6 +398,7 @@ class Studio(val activity:MainActivity) {
             head=s.head; scroll=s.scroll; zoom=s.zoom; vertical=0f
             mark=SystemClock.elapsedRealtime(); mode=Mode.IDLE; selected=null; follow=true
             song=s.copy(opened=System.currentTimeMillis())
+            scheduleCopies()
             save()
         }
     }
@@ -321,7 +411,7 @@ class Studio(val activity:MainActivity) {
             mixing -> {mixing=false;save()}
             running -> {leave=true; stop()}
             song!=null -> {
-                save(); song=null; assets=emptyMap(); mode=Mode.IDLE; selected=null
+                save(); song=null; scheduleCopies(); assets=emptyMap(); mode=Mode.IDLE; selected=null
                 past.clear(); future.clear()
                 reload()
             }
