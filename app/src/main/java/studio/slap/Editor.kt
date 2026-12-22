@@ -76,7 +76,7 @@ import kotlin.math.*
                     }
                 }
                 val has=song.find(st.selected)!=null && !st.running
-                Btn("mix","Микшер","Микшер",p.accent,p.wash,!st.recording && !st.closing,height=42){st.mixing=true}
+                Btn("mix","Микшер","Микшер",p.accent,p.wash,!st.closing,height=42){st.mixing=true}
                 Spacer(Modifier.width(6.dp))
                 Btn("mic","Вокал","Вокал",p.accent,p.wash,!st.running,height=42) {
                     st.message="";st.panel=Panel.VOCAL
