@@ -23,7 +23,6 @@ import kotlin.math.*
     LaunchedEffect(engine) {
         while(engine!=null && st.engine===engine) withFrameNanos{st.frame()}
     }
-    if(st.mixing) { MixerScreen(st);return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape=maxWidth>maxHeight && maxWidth>=880.dp
         val tiny=maxWidth<595.dp
@@ -115,6 +114,7 @@ import kotlin.math.*
                     verticalAlignment=Alignment.CenterVertically) { Sound(st,p,!short) }
             }
         }
+        if(st.mixing) FloatingMixer(st)
     }
 }
 @Composable private fun Clock(st:Studio,p:Skin) {
