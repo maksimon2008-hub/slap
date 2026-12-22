@@ -9,8 +9,8 @@ android {
         applicationId "studio.slap"
         minSdk 28
         targetSdk 35
-        versionCode 3
-        versionName "1.2.0"
+        versionCode 4
+        versionName "1.3.0"
     }
     buildFeatures { compose true }
     compileOptions {
@@ -19,7 +19,7 @@ android {
     }
     kotlinOptions { jvmTarget='17' }
     buildTypes {
-        debug { applicationIdSuffix ".testbuild" }
+        debug { applicationIdSuffix ".testbuild13" }
         release {
             minifyEnabled true
             shrinkResources true

@@ -93,7 +93,7 @@ class Library(private val root:File) {
         val current = File(d,"project.json")
         val tmp = File(d,"project.tmp")
         FileOutputStream(tmp).use { it.write(song.json().toString().toByteArray()); it.fd.sync() }
-        if(current.exists()) current.renameTo(File(d,"backup.json"))
+        if(current.exists()) check(current.renameTo(File(d,"backup.json"))) { "Проверьте память устройства" }
         check(tmp.renameTo(current)) { "Не удалось записать проект" }
     }
     fun delete(song:Song) { check(File(root,song.id).deleteRecursively()) }
