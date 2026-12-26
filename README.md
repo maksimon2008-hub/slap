@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://slap-studio.gratefulearth32.chatgpt.site/"><img src="assets/slap.png" width="100%" alt="SLAP Music Studio"></a>
+  <a href="https://maksimon2008-hub.github.io/slap/"><img src="assets/slap.png" width="100%" alt="SLAP Music Studio"></a>
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/maksimon2008-hub/slap/releases/download/v1.10.0/SLAP-1.10.3.apk"><img alt="Download Android APK 1.10.3" src="https://img.shields.io/badge/Download_APK-1.10.3-B3FA85?style=for-the-badge&amp;logo=android&amp;logoColor=B3FA85&amp;labelColor=13241D"></a>
   &nbsp;
-  <a href="https://slap-studio.gratefulearth32.chatgpt.site/"><img alt="Open Web Studio" src="https://img.shields.io/badge/Open_Web_Studio-72DDC3?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=102019"></a>
+  <a href="https://maksimon2008-hub.github.io/slap/"><img alt="Open Web Studio" src="https://img.shields.io/badge/Open_Web_Studio-72DDC3?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=102019"></a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 | Platform | Get started |
 | --- | --- |
 | **Android 9+** | [Download the signed APK](https://github.com/maksimon2008-hub/slap/releases/download/v1.10.0/SLAP-1.10.3.apk) and open it on your device. |
-| **Web** | [Launch the studio](https://slap-studio.gratefulearth32.chatgpt.site/) and drop a beat or a compatible `.slap` project onto the timeline. |
+| **Web** | [Launch the studio](https://maksimon2008-hub.github.io/slap/) and drop a beat or a compatible `.slap` project onto the timeline. |
 
 The studio interface is in Russian. Select your microphone, put on headphones, and tap the timeline ruler where you want to start. Press the red record button to capture your first take.
 
