@@ -2,29 +2,46 @@
   <a href="https://slap-studio.gratefulearth32.chatgpt.site/"><img src="assets/slap.png" width="100%" alt="SLAP Music Studio"></a>
 </p>
 
-<h3 align="center">Record vocals over a beat. Mix the track in your browser.</h3>
-
 <p align="center">
-  <a href="https://slap-studio.gratefulearth32.chatgpt.site/"><img src="assets/open-studio.svg" width="268" alt="Open Web Studio"></a>
+  <strong>A multitrack vocal studio for Android and the web.</strong><br>
+  Record over a beat, layer harmonies, and export your mix as WAV or MP3.
 </p>
 
-<p align="center"><strong>First release</strong> &nbsp;·&nbsp; SLAP 1.10.0</p>
+<p align="center">
+  <a href="https://github.com/maksimon2008-hub/slap/releases/download/v1.10.0/SLAP-1.10.3.apk"><img alt="Download Android APK 1.10.3" src="https://img.shields.io/badge/Download_APK-1.10.3-B3FA85?style=for-the-badge&amp;logo=android&amp;logoColor=B3FA85&amp;labelColor=13241D"></a>
+  &nbsp;
+  <a href="https://slap-studio.gratefulearth32.chatgpt.site/"><img alt="Open Web Studio" src="https://img.shields.io/badge/Open_Web_Studio-72DDC3?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=102019"></a>
+</p>
 
-<img src="assets/studio.svg" width="100%" alt="SLAP workflow with multitrack recording, mixer faders and a parametric EQ">
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="https://github.com/maksimon2008-hub/slap/releases">Releases</a> &nbsp;·&nbsp;
+  <a href="https://github.com/maksimon2008-hub/slap/issues">Report an issue</a>
+</p>
 
-## Make your first take
+## Features
 
-1. **Drop a beat** onto the timeline. Click the ruler where you want the vocal to start.
-2. **Choose your microphone** and put on headphones. Press <kbd>R</kbd> to record. Turn on the timer for a three-second count-in.
-3. **Shape the vocal.** Press <kbd>M</kbd> to open the mixer. Add an effect, then drag a knob up or down. Double-click it to reset.
-4. **Save your work.** Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to download an editable `.slap` project. Export a WAV or MP3 to share the mix.
+- **Multitrack recording** — record lead vocals, doubles, and backing vocals on separate lanes.
+- **Timeline editing** — split clips, move several takes together, or loop a section while you work.
+- **Mixer** — chain up to 10 effects per channel, reorder them, and automate the dry/wet mix.
+- **Export** — render a full song or just the selected section as WAV or MP3.
 
-> Save the project before closing the tab. To keep editing later, drop the `.slap` file back into the studio.
+## Quick start
+
+| Platform | Get started |
+| --- | --- |
+| **Android 9+** | [Download the signed APK](https://github.com/maksimon2008-hub/slap/releases/download/v1.10.0/SLAP-1.10.3.apk) and open it on your device. |
+| **Web** | [Launch the studio](https://slap-studio.gratefulearth32.chatgpt.site/) and drop a beat or a compatible `.slap` project onto the timeline. |
+
+The studio interface is in Russian. Select your microphone, put on headphones, and tap the timeline ruler where you want to start. Press the red record button to capture your first take.
+
+> [!TIP]
+> In the browser, save a `.slap` file before closing the tab. It keeps the tracks and settings editable. Export a WAV or MP3 when you want to share the song.
 
 <details>
-<summary><strong>Keyboard and mouse controls</strong></summary>
+<summary><strong>Web shortcuts</strong></summary>
 
-| Control | Action |
+| Key | Action |
 | --- | --- |
 | <kbd>Space</kbd> | Play or pause |
 | <kbd>Esc</kbd> | Stop playback |
@@ -37,19 +54,23 @@
 </details>
 
 <details>
-<summary><strong>Moving projects between Android and the web</strong></summary>
+<summary><strong>Project compatibility</strong></summary>
 
-Open a compatible `.slap` file in the [web studio](https://slap-studio.gratefulearth32.chatgpt.site/). Keep a copy of the original. The web edition uses its own audio processing, so some effects may sound different. Projects with newer Android EQ settings may not open in the browser yet.
+Keep the original Android project when moving to the web. The browser uses its own audio processing, so some effects may sound different. Projects that use newer Android EQ settings may not open in the browser yet.
 
 </details>
 
 <details>
-<summary><strong>Android source and build notes</strong></summary>
+<summary><strong>First release, APK verification and source code</strong></summary>
 
-The Android source in this repository is an earlier development snapshot. The [original build notes](https://github.com/maksimon2008-hub/slap/blob/f7f7026fa569fc4998ca3fc8c417a9638b686b03/README.md#build-locally) describe that snapshot.
+The [first public release](https://github.com/maksimon2008-hub/slap/releases/tag/v1.10.0) is tagged `v1.10.0`. Its signed Android package is `SLAP-1.10.3.apk` (4.15 MiB).
+
+**SHA-256 for SLAP-1.10.3.apk**
+
+```text
+a0f6e37551ed160db6ec8aed6b24fe19211bb11f66f8cce2dded26121149c862
+```
+
+The Android source in this repository is an earlier development snapshot. See the [build notes for that snapshot](https://github.com/maksimon2008-hub/slap/blob/f7f7026fa569fc4998ca3fc8c417a9638b686b03/README.md#build-locally).
 
 </details>
-
----
-
-<p align="center"><strong>SLAP</strong> &nbsp; · &nbsp; Music Studio by <a href="https://github.com/maksimon2008-hub">maksimon</a></p>
