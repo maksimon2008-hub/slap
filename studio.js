@@ -9,7 +9,10 @@ const paths={
  select:'M8 4H4v4m0 8v4h4m8 0h4v-4m0-8V4h-4M12 4h.1M4 12h.1M12 20h.1M20 12h.1',power:'M12 2v9M6 5a9 9 0 1 0 12 0',
  add:'M12 5v14M5 12h14',folder:'M2 19V5h7l3 3h10v11z M3 12h18',save:'M4 3h13l4 4v14H4z M8 3v6h8V3M8 21v-8h9v8',export:'M12 16V3M7 8l5-5 5 5M4 14v7h16v-7',palette:'M12 2a10 10 0 1 0 0 20q4-1 1-5t4-3C25 15 23 2 12 2M8 8h1m4-2h1m3 4h1M6 13h1',
  undo:'M9 5l-6 6 6 6M3 11h11q7 0 7 8',redo:'M15 5l6 6-6 6m6-6H10q-7 0-7 8',audio:'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',split:'M12 2v20M8 7H3v10h5m8 0h5V7h-5',copy:'M9 9h12v12H9zM5 15H3V3h12v2',edit:'M3 3v18M12 3v18M21 3v18M1 8h4m5 7h4m5-6h4',delete:'M3 6h18M6 6l1 15h10l1-15M10 3h4',snap:'M4 4v10a8 8 0 0 0 16 0V4h-5v10a3 3 0 0 1-6 0V4zM4 9h5m6 0h5',range:'M7 4H4v16h3m10 0h3V4h-3M8 12h8',home:'M5 5v14M19 5L8 12l11 7z',end:'M19 5v14M5 5l11 7-11 7z',play:'M6 3l14 9-14 9z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',stop:'M5 5h14v14H5z',rec:'M12 4a8 8 0 1 0 .1 0z',metro:'M3 21L10 3h4l7 18zM12 17l8-12M6 17h12'};
-function icon(el,key){let label=el.textContent;el.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="'+(['rec','play','stop','pause'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';el.append(label)}
+function icon(el,key){let label=el.textContent;el.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="'+(['rec','play','stop','pause'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
+ // A text node alone still leaves the SVG matching :only-child.
+ if(label){const caption=document.createElement('span');caption.textContent=label;el.append(caption)}
+}
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
 const el=(tag,parent,label='',cls='')=>{let a=document.createElement(tag);a.textContent=label;a.className=cls;parent.append(a);return a};
 const btn=(parent,title,fn,cls='')=>{let e=el('button',parent,title,cls);e.onclick=fn;return e};
@@ -325,7 +328,7 @@ $('copy').onclick=()=>{
  btn(box,'Вперёд на той же дорожке',()=>{modal.close();editSelection(true)})
 };
 $('help').onclick=()=>{
- dialog('SLAP Web 2.3.2');
+ dialog('SLAP Web 2.3.3');
  btn(box,'Горячие клавиши   ·   F1',shortcuts,'on');
  el('div',box,'Удерживайте номер канала или нажмите правую кнопку мыши для загрузки MAIN, выбора цвета и обмена файлами .slapfx. Нажмите на имя дорожки, чтобы привязать канал для записи.');
  for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','При перетаскивании держите Alt для движения без магнита. На сенсорном экране сначала удерживайте клип. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac

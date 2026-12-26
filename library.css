@@ -32,15 +32,17 @@
 .libDuration{left:14px;padding:4px 10px;background:#08100ed9;color:#fff;border-radius:10px;font-variant-numeric:tabular-nums}
 .libFolderLabel{right:16px;letter-spacing:1.6px;color:var(--ac);font-size:11px}
 .libMeter{position:absolute;width:96px;height:28px;bottom:12px;right:16px}
-.libInfo{height:108px;padding:7px 17px 14px;display:grid;gap:4px;color:var(--sub);font-size:12px;white-space:pre}
+.libInfo{height:108px;padding:7px 17px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;color:var(--sub);font-size:12px;white-space:pre}
+.libInfo>.row{min-width:0}
+.libInfo .row span:first-child,.libInfo>div:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .libInfo strong{font-size:19px;letter-spacing:-.3px;color:var(--fg)}
-.libDots{position:relative;z-index:2;margin-right:-10px;color:var(--sub)}
+.libDots{position:relative;z-index:2;flex:none;margin-right:-10px;color:var(--sub)}
 .libDots svg{stroke-width:3.6}
 .libEmpty{grid-column:1/-1;display:grid;justify-items:center;gap:12px;text-align:center;color:var(--sub);font-size:14px;margin:auto;width:min(100%,520px);padding-top:clamp(0px,10vh - 45px,120px)}
 .libEmpty strong{font-size:26px;color:var(--fg);letter-spacing:-.5px}
 .libHero{width:100%;height:clamp(80px,23vh,195px);position:relative;mask-image:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
 .libEmpty .row{margin-top:12px;flex-wrap:wrap;justify-content:center}
-.libOption{justify-content:flex-start;padding:0 16px;gap:12px;text-align:left}
+.libOption{justify-content:flex-start;padding:9px 16px;gap:12px;text-align:left}
 .libOption svg{flex-shrink:0}
 .libDirections button{flex:1}
 .libFields{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
@@ -62,7 +64,7 @@
  #libGrid{gap:12px}
 }
 @media(max-width:375px){
- #library .libCreate{font-size:0;gap:0}
+ #library .libCreate{font-size:0;gap:0;padding:0}
  .libBrand{font-size:18px}
  .libBrand svg{width:29px}
  .libInfo{font-size:11px;padding-inline:12px}

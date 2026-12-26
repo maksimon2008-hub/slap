@@ -4,6 +4,8 @@ body{margin:0;height:100dvh;background:var(--bg);color:var(--fg);display:flex;fl
 header,nav,footer,.row{display:flex;align-items:center;gap:8px}header,nav,footer{padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);flex-shrink:0}header{min-height:68px}nav{background:var(--bg);padding-block:8px;overflow-x:auto;gap:6px;scrollbar-width:none}nav button{min-height:41px}nav .plain{color:var(--sub)}nav #undo,nav #redo,nav #del{padding:0}
 button,select,input{font:600 14px/1.25 Roboto,Inter,system-ui,sans-serif;border:0;background:var(--key);border-radius:var(--radius);color:var(--fg);min-height:44px;min-width:44px;padding:0 12px;accent-color:var(--ac)}
 button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap;flex-shrink:0;touch-action:manipulation;transition:background .12s,filter .12s}
+button>svg{flex:none}
+button>svg+span{min-width:0}
 button:has(>svg:only-child):not(:is(#open,#add,#import,nav button,#projects)){padding:0}button.plain{background:transparent;padding-inline:8px}button:hover:enabled{filter:brightness(1.19);box-shadow:inset 0 0 0 1px var(--line)}button:active:enabled{filter:brightness(.85)}button:disabled{opacity:.36;cursor:default}
 button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
 .primary,button.active,#select.on{color:var(--on);background:var(--ac)}button.on,#vocal,#mix,#input{color:var(--ac);background:var(--wash)}#mix.on{outline:1px solid var(--ac);outline-offset:-1px}
@@ -45,14 +47,14 @@ dialog{border:1px solid var(--line);width:min(440px,94vw);max-height:90dvh;borde
 .vu:first-child{right:21%}.vu span{position:absolute;inset:0;transform-origin:bottom;background:linear-gradient(#ff716b,#ffde65 15%,var(--ac) 32%,var(--beat));transform:scaleY(0)}
 #rack{width:clamp(265px,28%,346px);background:var(--panel);border-radius:11px;overflow:auto;padding:6px;flex-shrink:0}
 #rack .row{gap:4px}#rack button{min-width:29px;min-height:34px;font-size:13px;padding:3px 6px;border-radius:8px}
-#rack b,.slot{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rack .slot{flex:1;justify-content:flex-start;background:none}
+#rack b,.slot,.slot>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rack .slot{flex:1;justify-content:flex-start;background:none}
 #slots .row{padding:3px 5px;border-radius:8px;margin-top:5px;background:var(--bg);height:41px}
 #slots .row.full{background:var(--key)}#slots button:not(.slot){background:transparent}
 #slots .handle{display:flex;align-items:flex-start;justify-content:center;background-position:center bottom;background-size:5px 5px;touch-action:none;cursor:grab;font:12px monospace;color:var(--sub);width:18px;height:27px}
 .handle span{background:var(--key);padding-bottom:3px}
 #slots .drop{outline:2px solid var(--ac)}#slots .power{color:var(--sub)}#slots .power.lit{color:var(--ac)}
 #rack .sends{width:100%;justify-content:space-between;margin:5px 0}
-#slots .slot:before{content:'';background:var(--color);height:17px;width:4px;border-radius:4px}
+#slots .slot:before{flex:none;content:'';background:var(--color);height:17px;width:4px;border-radius:4px}
 #slots .off{opacity:.55}
 @container(max-width:580px){#rack{width:54%}.channel:first-child{position:relative}#mixer .bar .optional,#mixer .base em{display:none}#mixer .bar{gap:2px}}
 @container(max-width:470px){#rack{width:calc(100% - 77px)}#mixer .bar output,#mixer .bar strong{display:none}#slots .handle{width:14px}#rack button{font-size:12px;padding:2px}}
@@ -121,6 +123,11 @@ select{appearance:none;padding-right:29px;background-image:url("data:image/svg+x
 dialog section{grid-template-columns:minmax(0,1fr)}
 dialog section>*,dialog .row>*{min-width:0}
 dialog section button{white-space:normal;overflow-wrap:anywhere}
+dialog section .sendRow{flex-wrap:wrap}
+.sendRow button{max-width:100%;padding-block:7px}
+.sendRow label{flex:1 0 150px;margin:0}
+.sendRow label input[type=range]{flex:1}
+dialog section>b{overflow-wrap:anywhere}
 dialog label input[type=range]{min-width:60px}
 .preview i{margin:0;min-width:1px}
 .preview div{gap:2px}.preview div b{width:64px;font-size:13px}

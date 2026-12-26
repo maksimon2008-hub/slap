@@ -475,6 +475,11 @@ const Library=(()=>{
  }
  function drawCard(parent,c,i){
   const tile=el('article',parent,'','libCard'+(c.pin?' pinned':''));
+  const showMenu=()=>menu(c);
+  tile.oncontextmenu=e=>{
+   e.preventDefault();
+   if(!modal.open)showMenu()
+  };
   const art=el('div',tile,'','libArt');wave(art,i);
   const hit=btn(tile,'',()=>open(c),'libHit');hit.setAttribute('aria-label','Открыть '+c.name);
   if(c.art){
@@ -484,7 +489,11 @@ const Library=(()=>{
    let press,held=false;
    image.onpointerdown=e=>{if(e.button)return;held=false;press=setTimeout(()=>{held=true;dialog('Обложка');choice('save','Скачать обложку',()=>{modal.close();downloadCover(c)})},550)};
    image.onpointerleave=image.onpointerup=image.onpointercancel=()=>clearTimeout(press);
-   image.oncontextmenu=e=>e.preventDefault();image.onclick=()=>{if(!held)open(c)}
+   image.oncontextmenu=e=>{
+    if(e.pointerType==='touch'||held&&modal.open){e.preventDefault();e.stopPropagation()}
+    else clearTimeout(press)
+   };
+   image.onclick=()=>{if(!held)open(c)}
   }else if(c.dir)icon(el('div',art,'','libFolder'),'folder');
   const actions=el('div',art,'','row libCardTools');
   if(!c.dir){
@@ -495,7 +504,7 @@ const Library=(()=>{
    await modify(({list,put})=>{const row=get(list,c.id);put({...row,pin:row.pin?0:Date.now()})})
   },c.pin?'on':'');pin.setAttribute('aria-pressed',!!c.pin);
   const info=el('div',tile,'','libInfo'),row=el('div',info,'','row');
-  el('strong',row,c.name,'space').title=c.name;action(row,'dots','Меню '+c.name,()=>menu(c),'plain libDots');
+  el('strong',row,c.name,'space').title=c.name;action(row,'dots','Меню '+c.name,showMenu,'plain libDots');
   const sub=el('div',info,'','row');
   el('span',sub,c.dir?'Проектов  '+c.count+'  ·  '+clock(c.len).split('.')[0]:'Последний вход   '+date(c.opened,true),'space');
   el('span',sub,size(c.bytes));

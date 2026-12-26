@@ -217,7 +217,8 @@ function mixer(){
    handle.onpointerup=()=>{r.classList.remove('drop');if(dest>=0&&dest!==i)moveSlot(k,i,dest)};
    handle.onpointercancel=()=>{r.classList.remove('drop');shiftRows(i)};
    icon(btn(r,'',()=>{remember();f.on=!f.on;syncSound(true);mixer();pluginWindows.get(f)?.sync()},'power '+(f.on?'lit':'')),'power');
-   let title=btn(r,titles[f.type],()=>openPlugin(k,f),'slot'+(f.on?'':' off'));title.style.setProperty('--color',tints[f.type]);
+   let title=btn(r,'',()=>openPlugin(k,f),'slot'+(f.on?'':' off'));
+   el('span',title,titles[f.type]);title.title=titles[f.type];title.style.setProperty('--color',tints[f.type]);
    const obj={mix:Math.round((f.mix??1)*100)};
    const display=dial(r,'Mix',obj,'mix',0,100,1,100,'%','mini',v=>{f.mix=v/100},()=>slotMenu(k,i));
    if(f.automation){let prev;mixMeters.push(()=>{let now=Math.round(100*wet(f,head));if(now!==prev)display(prev=now)})}
@@ -238,7 +239,7 @@ function mixer(){
 function sends(k){
  dialog('Посылы · '+channelName(k));let m=s.mixer[k];m.sends??={};
  for(let i=1;i<=10;i++)if(i!==k){
-  let r=el('div',box,'','row'),active=m.sends[i]!=null;
+  let r=el('div',box,'','row sendRow'),active=m.sends[i]!=null;
   btn(r,pad(i)+'  '+channelName(i),()=>{
    remember();if(active)delete m.sends[i];else m.sends[i]=-12;
    try{routing(s)}catch{delete m.sends[i];el('small',r,'Посыл образует цикл');return}
