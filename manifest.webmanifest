@@ -1,0 +1,25 @@
+{
+  "name": "SLAP Studio",
+  "short_name": "SLAP",
+  "id": "./",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#111b18",
+  "background_color": "#0b110f",
+  "icons": [
+    {
+      "src": "slap-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "slap-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
