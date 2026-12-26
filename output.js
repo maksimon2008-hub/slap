@@ -16,6 +16,15 @@ class BufferedOutput{
   else{t.used=0;t.pcm=new Float32Array(4096*t.channels)}
  }
  control(m){
+  if(m.probe){
+   this.probe={...m.probe,pos:0};
+   return
+  }
+  if(m.cancelProbe){
+   if(m.cancelProbe===this.probe?.id)this.probe=null;
+   return
+  }
+  if(m.capture||m.play)this.probe=null;
   if(m.capture){
    const {id,channels}=m.capture;
    this.take={id,channels,pcm:new Float32Array(4096*channels),used:0,start:null};
@@ -40,6 +49,21 @@ class BufferedOutput{
   this.gain=0
  }
  fill(l,r,input){
+  // The probe and the mic share the same sample clock as a real take.
+  // Reuse the outgoing buffer for the return signal, never monitor the mic.
+  const test=this.probe;
+  if(test){
+   const {pcm,id}=test;
+   for(let i=0;i<l.length;i++){
+    const j=test.pos++;
+    l[i]=r[i]=j<pcm.length?pcm[j]:0;
+    if(j<pcm.length)pcm[j]=input?.[0]?.[i]||0
+   }
+   if(test.pos>=pcm.length){
+    this.probe=null;this.report({probeId:id,pcm},[pcm.buffer])
+   }
+   return
+  }
   for(let i=0;i<l.length;i++){
    let b=this.queue[0];
    if(this.pending&&this.active&&b&&(this.queue.length>=Math.min(5,this.depth-1)||this.queue[this.queue.length-1].end))this.pending=false;

@@ -13,8 +13,9 @@ function icon(el,key){let label=el.textContent;el.innerHTML='<svg width="19" hei
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
 const el=(tag,parent,label='',cls='')=>{let a=document.createElement(tag);a.textContent=label;a.className=cls;parent.append(a);return a};
 const btn=(parent,title,fn,cls='')=>{let e=el('button',parent,title,cls);e.onclick=fn;return e};
-function dialog(title){modal.querySelector('h2').textContent=title;box.replaceChildren();if(!modal.open)modal.showModal()}
+function dialog(title){activeProbe?.stop();modal.querySelector('h2').textContent=title;box.replaceChildren();if(!modal.open)modal.showModal()}
 $('dismiss').onclick=()=>modal.close();
+modal.addEventListener('close',()=>activeProbe?.stop());
 function slider(parent,name,obj,k,min,max,step=1,fn=()=>{}){
  let label=el('label',parent,name),r=el('input',label),v=el('span',label);
  Object.assign(r,{type:'range',min,max,step,value:obj[k]});v.textContent=r.value;
@@ -324,10 +325,10 @@ $('copy').onclick=()=>{
  btn(box,'Вперёд на той же дорожке',()=>{modal.close();editSelection(true)})
 };
 $('help').onclick=()=>{
- dialog('SLAP Web 2.3.1');
+ dialog('SLAP Web 2.3.2');
  btn(box,'Горячие клавиши   ·   F1',shortcuts,'on');
  el('div',box,'Удерживайте номер канала или нажмите правую кнопку мыши для загрузки MAIN, выбора цвета и обмена файлами .slapfx. Нажмите на имя дорожки, чтобы привязать канал для записи.');
- for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','Перетаскивайте мышью или удерживайте клип пальцем. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
+ for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','При перетаскивании держите Alt для движения без магнита. На сенсорном экране сначала удерживайте клип. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
 };
 let clipBoard=null;
 function copyItems(){

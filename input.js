@@ -96,20 +96,183 @@ function deviceDelay(stream){
  const fallback=node.bufferSize?2*node.bufferSize/SR:0;
  return Math.round(SR*Math.min(1,input+base+out+fallback))
 }
+// A measurement is the full round-trip correction. Never add deviceDelay or
+// the previous manual shift to it. Only persist identifiable device pairs.
+let activeProbe=null,routeRevision=0;
+const sessionDelays=new Map();
+function routeChanged(){
+ routeRevision++;
+ sessionDelays.clear();
+ document.getElementById('micShift')?.dispatchEvent(new Event('routechange'));
+ if(activeProbe?.sounding)activeProbe.stop('Сменилось аудиоустройство. Повторите замер.')
+}
+navigator.mediaDevices?.addEventListener?.('devicechange',routeChanged);
+window.addEventListener('pagehide',()=>activeProbe?.stop());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)activeProbe?.stop('Измерение остановлено')});
+function delayProfile(id=micId){
+ let p=sessionDelays.get(id);
+ if(!p)try{p=JSON.parse(localStorage.getItem('slapDelay:'+id))}catch{}
+ return Number.isInteger(p?.ms)&&p.ms>=0&&p.ms<=850&&typeof p.key==='string'?p:null
+}
+function setProfile(p){
+ sessionDelays.delete(micId);
+ const name='slapDelay:'+micId;
+ try{
+  localStorage.removeItem(name);
+  if(!p)return;
+  if(p.persistent){localStorage.setItem(name,JSON.stringify(p));return}
+ }catch{}
+ if(p)sessionDelays.set(micId,{...p,persistent:false})
+}
+async function captureRoute(stream){
+ const t=stream.getAudioTracks()[0],input=t.getSettings?.().deviceId||micId;
+ const mic=t.label||input;
+ let devices=[];
+ try{devices=await navigator.mediaDevices.enumerateDevices()}catch{}
+ const out=devices.find(d=>d.kind==='audiooutput'&&d.deviceId===(ac.sinkId||'default'));
+ const speaker=out?.label?.trim()||'';
+ const known=!!(mic&&speaker&&!/^(default|system default|по умолчанию)$/i.test(speaker));
+ const key=JSON.stringify([input,mic,speaker,ac.sinkId||'',node.bufferSize||0,ac.sampleRate]);
+ return {key,persistent:known,output:speaker||'Системный выход',input:t.label||'Микрофон'}
+}
+function matchDelay(a){
+ const profile=delayProfile(a.mic);
+ if(!profile?.enabled)return;
+ const rev=routeRevision;
+ captureRoute(a.stream).then(route=>{
+  if(rev===routeRevision&&profile.key===route.key&&captures.has(a.id))a.measured=profile.ms
+ }).catch(()=>{})
+}
+function delaySignal(){
+ const rate=SR,starts=[800,1770,2790,3750,4800].map(t=>Math.round(t*rate/1000));
+ const signal=new Float32Array(Math.round(rate*.02)),pcm=new Float32Array(6*rate);
+ for(let i=0;i<signal.length;i++){
+  const x=i/signal.length;
+  signal[i]=.18*Math.sin(Math.PI*x)**2*Math.sin(2*Math.PI*.02*(680*x+1500*x*x))
+ }
+ for(const start of starts)pcm.set(signal,start);
+ return {signal,starts,rate,pcm}
+}
+async function checkDelay(status,progress,done){
+ if(activeProbe||playing||pendingPlay||recorder||pending||captures.size){
+  done('Сначала остановите воспроизведение и запись.');return
+ }
+ const id=uid();
+ let stream,source,worker,watch,timeout;
+ function stop(message='Измерение остановлено',result){
+  if(activeProbe?.id!==id)return;
+  activeProbe=null;clearTimeout(timeout);clearInterval(watch);
+  worker?.terminate();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());
+  outputPort?.postMessage({cancelProbe:id});finishCapture();done(message,result)
+ }
+ const task=activeProbe={id,stop};
+ timeout=setTimeout(()=>stop('Нет ответа от аудиоустройства. Повторите замер.'),30000);
+ try{
+  status('Подключение микрофона…');
+  await audio();if(activeProbe!==task)return;
+  mediaMode(true);
+  stream=await recordSource();
+  if(activeProbe!==task){stream.getTracks().forEach(t=>t.stop());finishCapture();return}
+  stream.getAudioTracks()[0].onended=()=>stop('Микрофон отключён.');
+  await ac.resume();
+  if(activeProbe!==task)return;
+  const route=await captureRoute(stream);
+  if(activeProbe!==task)return;
+  const {signal,starts,rate,pcm}=delaySignal();
+  worker=new Worker('latency.js');
+  worker.onerror=()=>stop('Ошибка анализа. Обновите страницу и повторите замер.');
+  worker.onmessage=({data})=>{
+   if(data.error){stop(data.error);return}
+   stop('Совпало '+data.matched+' из 5  ·  разброс '+data.spread+' мс',{...route,ms:data.ms,enabled:true,revision:routeRevision})
+  };
+  task.analyze=returned=>{
+   clearInterval(watch);progress(1);status('Сравнение сигналов…');
+   worker.postMessage({pcm:returned,signal,starts,rate},[returned.buffer])
+  };
+  source=ac.createMediaStreamSource(stream);source.connect(node);
+  task.sounding=true;
+  const now=ac.currentTime;
+  status('Идёт замер  ·  '+route.output);
+  watch=setInterval(()=>progress(Math.min(1,(ac.currentTime-now)/6)),100);
+  clearTimeout(timeout);timeout=setTimeout(()=>stop('Аудиопоток прервался. Повторите замер.'),11000);
+  outputPort.postMessage({probe:{id,pcm}},[pcm.buffer])
+ }catch(e){
+  stop(e.name==='NotAllowedError'?'Разрешите сайту доступ к микрофону.':'Проверьте выбранный микрофон и аудиовыход.')
+ }
+}
 function offsetControls(parent){
  const line=el('label',parent,'Поправка, мс'),r=el('input',line),v=el('span',line);
  Object.assign(r,{type:'range',min:-300,max:500,step:1,id:'micShift',disabled:!!(pending||recorder)});
  const note=el('small',parent);
- const update=()=>{
-  const delta=Number(r.value),auto=latencyHistory.get(micId);
+ const reset=btn(parent,'Только автокомпенсация',()=>{
+  r.value=0;r.oninput()
+ });
+ const saved=btn(parent,'',()=>{
+  const p=delayProfile();if(!p)return;
+  setProfile({...p,enabled:!p.enabled});update()
+ });
+ const expand=btn(parent,'Проверить задержку Bluetooth',()=>{
+  panel.hidden=!panel.hidden;expand.setAttribute('aria-expanded',!panel.hidden);
+  if(panel.hidden)activeProbe?.stop();
+  else panel.scrollIntoView({block:'nearest'})
+ },'on');
+ expand.setAttribute('aria-expanded','false');
+ const panel=el('div',parent,'','delayPanel');panel.hidden=true;
+ el('small',panel,'Выберите Bluetooth-наушники для вывода звука в системе. Снимите их, поднесите один наушник к выбранному микрофону и установите умеренную громкость.');
+ const info=el('div',panel);info.setAttribute('aria-live','polite');
+ const meter=el('progress',panel);meter.max=1;meter.hidden=true;
+ const apply=btn(panel,'',()=>{
+  if(!result||result.revision!==routeRevision){
+   apply.hidden=true;info.textContent='Устройства изменились. Повторите замер.';return
+  }
+  setProfile(result);apply.hidden=true;update();
+  info.textContent='Применено  ·  '+result.ms+' мс. Компенсация начнёт действовать со следующего дубля.';
+ },'primary');
+ const run=btn(panel,'Начать замер',()=>{
+  if(activeProbe){activeProbe.stop();return}
+  result=null;apply.hidden=true;meter.value=0;meter.hidden=false;
+  run.textContent='Остановить замер';
+  checkDelay(text=>info.textContent=text,t=>meter.value=t,(message,data)=>{
+   result=data;run.textContent='Измерить ещё раз';meter.hidden=true;apply.hidden=!data;
+   info.textContent=message;
+   if(data){
+    const value=el('strong',info,data.ms+' мс');info.prepend(value);
+    el('small',info,data.output+' → '+data.input);
+    el('small',info,data.persistent?'Замер заменит ручную и автоматическую поправку для этой пары устройств.':'Браузер не показал имя выхода. Замер действует в этой вкладке до смены устройства. При переключении наушников повторите его.');
+    apply.textContent='Применить  ·  '+data.ms+' мс';panel.scrollIntoView({block:'nearest'})
+   }
+   update()
+  })
+ });
+ let result;
+ function clear(){
+  result=null;apply.hidden=true;run.textContent='Начать замер';
+  info.textContent='5 сигналов  ·  6 секунд. Тест не добавится в проект.'
+ }
+ function update(){
+  const delta=Number(r.value),auto=latencyHistory.get(micId),profile=delayProfile();
   v.textContent=(delta>0?'+':'')+delta;
-  note.textContent=(auto==null?'Задержка оценивается при записи.':'Последняя оценка  ·  '+Math.round(auto/48)+' мс.')+
+  reset.disabled=saved.disabled=expand.disabled=r.disabled;
+  saved.hidden=!profile;
+  if(profile){
+   saved.textContent=(profile.enabled?'✓ Замер включён':'Включить замер')+'  ·  '+profile.ms+' мс';
+   saved.classList.toggle('on',profile.enabled);saved.setAttribute('aria-pressed',profile.enabled)
+  }
+  note.textContent=profile?.enabled?
+   profile.output+' → '+profile.input+'  ·  '+profile.ms+' мс. '+(profile.persistent?'Только для этой пары устройств. ':'До смены устройства или закрытия вкладки. ')+'Изменение ползунка выключит замер.':
+   (auto==null?'Задержка оценивается при записи.':'Последняя оценка  ·  '+Math.round(auto/48)+' мс.')+
    ' Плюс сдвигает дубль левее, минус уменьшает компенсацию.'
+ }
+ r.oninput=()=>{
+  const p=delayProfile();if(p?.enabled)setProfile({...p,enabled:false});
+  try{localStorage.setItem('slapShift:'+micId,r.value)}catch{}update()
  };
- r.oninput=()=>{try{localStorage.setItem('slapShift:'+micId,r.value)}catch{}update()};
+ r.addEventListener('routechange',()=>{
+  if(result){result=null;apply.hidden=true;info.textContent='Устройства изменились. Повторите замер.'}
+  update()
+ });
  r.ondblclick=()=>{r.value=0;r.oninput()};
- const reset=btn(parent,'Только автокомпенсация',r.ondblclick);reset.disabled=r.disabled;
- return ()=>{r.value=manualShift();update()}
+ return ()=>{activeProbe?.stop();clear();r.value=manualShift();update()}
 }
 function beginRecording(stream,target,start){
  const id=uid(),track=stream.getAudioTracks()[0];
@@ -124,7 +287,7 @@ function beginRecording(stream,target,start){
  };
  startPreview(stream,target,start);
  take.source.connect(node);
- captures.set(id,active);
+ captures.set(id,active);matchDelay(active);
  active.delay=deviceDelay(stream);
  outputPort.postMessage({capture:{id,channels}});
  track.onended=()=>{if(recorder===active)stop()};
@@ -151,7 +314,7 @@ function finishRecording(a){
  if(!a.frames||a.origin!==files)return;
  const {target,channels}=a;
  latencyHistory.set(a.mic,a.delay);
- const shift=clamp(a.delay+Math.round(a.shift*48),0,SR);
+ const shift=a.measured!=null?Math.round(a.measured*SR/1000):clamp(a.delay+Math.round(a.shift*48),0,SR);
  // At project zero preserve the full take in the WAV and use a non-destructive trim.
  const start=Math.max(0,a.start-shift),offset=a.frames>shift-a.start+480?Math.max(0,shift-a.start):0;
  try{

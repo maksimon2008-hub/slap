@@ -1,6 +1,7 @@
 'use strict';
 let ready,streamPort,serial=0,audioQueued=false,lastReport=0,levels=new Float32Array(22),knownFiles=new Set(),pendingPlay=false;
 function reportSound(m){
+ if(m.probeId){if(activeProbe?.id===m.probeId)activeProbe.analyze(m.pcm);return}
  if(m.captureId){recorded(m);return}
  if(!playing||m.serial!==serial)return;
  if(m.end){stop();return}
@@ -11,6 +12,7 @@ function reportSound(m){
 const playbackStats={underruns:0,depth:5};
 let outputPort;
 function audioError(reason){
+ activeProbe?.stop('Сбой аудио. Повторите замер.');
  stop();console.error('SLAP audio',reason);
  node?.disconnect();streamPort?.terminate();streamPort=outputPort=node=ready=null;knownFiles.clear();
  toast('Ошибка воспроизведения. Запустите ещё раз.')
@@ -37,7 +39,7 @@ function mediaMode(capture=false){
  if(mediaAnchor.paused)mediaAnchor.play().catch(()=>{})
 }
 function finishCapture(){
- if(!appleMobile||recorder||pending)return;
+ if(!appleMobile||recorder||pending||activeProbe)return;
  if(navigator.audioSession)mediaMode();
  if(!playing)mediaAnchor?.pause()
 }
@@ -47,6 +49,7 @@ function audio(){
  if(!AudioAPI)throw Error('Браузер без Web Audio. Откройте SLAP в Safari или Chrome.');
  if(!ac){
   ac=new AudioAPI({sampleRate:SR,latencyHint:'interactive'});
+  ac.addEventListener?.('sinkchange',routeChanged);
   ac.onstatechange=()=>{if(ac.state==='interrupted')resumeAudio()}
  }
  const resumed=ac.resume();
@@ -109,6 +112,7 @@ function command(reset){
  streamPort?.postMessage(message)
 }
 function transport(value,reset=false){
+ if(value)activeProbe?.stop();
  playing=value;
  if(playing){sendSong(reset);tick()}
  command(false);
@@ -149,6 +153,7 @@ function bindTransport(){
  };
  $('stop').onclick=stop;$('home').onclick=()=>{seek(0);follow()};$('end').onclick=()=>{seek(duration(s));follow()};
  $('rec').onclick=async()=>{
+  activeProbe?.stop();
   if(recorder||pending)return stop();
   let current=++token;pending=1;$('rec').classList.add('on');
   let stream;

@@ -236,9 +236,9 @@ function paint(){
  ctx.restore();rect(0,0,left,topY,panel);text('ДОРОЖКИ',14,28,sub,11);rect(left-1,0,1,H,fg+'1c');
  if(range){let x=Math.max(left,atX(range[0])),w=atX(range[1])-x;if(w>0){rect(x,0,w,H,ac+'18');rect(x,0,w,3,ac)}}
  if(drag?.box&&drag.moved){let r=drag.box;rect(r.x,r.y,r.w,r.h,ac+'22');ctx.strokeStyle=ac;ctx.strokeRect(r.x,r.y,r.w,r.h)}
- if(drag?.fine&&drag.moved&&(drag.items||drag.trim)){
+ if(drag?.alt&&drag.moved&&(drag.items||drag.trim)){
   const delta=drag.applied||0,ms=delta*1000/SR;
-  const label='Alt  ×1/20    '+(ms>0?'+':'')+ms.toFixed(2)+' мс';
+  const label='Alt   ·   '+(ms>0?'+':'')+ms.toFixed(2)+' мс';
   const x=clamp(drag.lastX-80,left,W-174);
   rect(x,7,168,30,panel,9);text(label,x+10,27,ac,12,148)
  }
@@ -292,13 +292,14 @@ function startMove(d,items){
  d.lo=Math.min(...d.starts.map(a=>a.t));d.hi=Math.max(...d.starts.map(a=>a.t+a.c.length));
  d.audio=d.starts.filter(a=>a.k>=0);d.oldRows=rows;d.oldLanes=s.lanes.map(l=>l.clips.slice())
 }
-// Rebase on the last applied offset when Alt changes during a drag.
+// Keep the initial grab point under the pointer. Alt only bypasses snapping.
 function dragFrames(d,p){
- if(d.fine!==undefined&&p.alt!==d.fine){
-  d.originX=d.lastX;d.originFrames=d.applied||0
- }
- d.fine=p.alt;d.lastX=p.x;
- return (d.originFrames||0)+(p.x-(d.originX??d.x))*SR/zoom/(p.alt?20:1)
+ d.alt=p.alt;d.lastX=p.x;
+ return (p.x-d.x+view.scrollLeft-d.x0)*SR/zoom
+}
+function clipAt(p){
+ const hits=p.part?.clips.filter(c=>atX(c.start)<=p.x&&Math.max(atX(c.start+c.length),atX(c.start)+4)>=p.x);
+ return p.part&&p.v-p.part.y<p.part.h*.45?hits[0]:hits?.at(-1)
 }
 function moveItems(d,p){
  const delta=dragFrames(d,p);let dy=0;
@@ -344,7 +345,7 @@ function bindTimeline(){
   if(e.button===1)return;
   if(y<topY){
    if(x<left)return;
-   if(on('range')||e.shiftKey){d.range=true;d.f=snap(f)}else{seek(f);d.seek=true}
+   if(on('range')||e.shiftKey){d.range=true;d.f=p.alt?f:snap(f)}else{seek(f);d.seek=true}
    return
   }
   let ry=v-r?.y;
@@ -361,9 +362,8 @@ function bindTimeline(){
    }
    return
   }
-  let hits=part?.clips.filter(c=>atX(c.start)<=x&&Math.max(atX(c.start+c.length),atX(c.start)+4)>=x)||[];
-  let c=part&&v-part.y<part.h*.45?hits[0]:hits.at(-1),item=c||(a&&f>=a.start&&f<=a.start+a.length?a:null);
-  if(e.ctrlKey||e.metaKey){
+  let c=clipAt(p),item=c||(a&&f>=a.start&&f<=a.start+a.length?a:null);
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){
    if(!on('select')){
     ctrlGroup=true;$('select').classList.add('on');
     if(selected||autoSel)group.add(selected||autoSel);
@@ -413,7 +413,7 @@ function bindTimeline(){
    d.resize.heightPct=clamp(Math.round(d.pct+delta/1.3),0,200);
    layout();draw();return
   }
-  if(d.range){let t=snap(f);if(t!==d.f)range=[Math.min(t,d.f),Math.max(t,d.f)];draw();return}
+  if(d.range){d.rangeMoved=true;const t=p.alt?f:snap(f);range=t===d.f?null:[Math.min(t,d.f),Math.max(t,d.f)];draw();return}
   if(d.seek)return seek(f);
   if(d.gain){d.gain.volume=clamp((x-14)/(left-30)*2,0,2);syncSound();draw();return}
   if(!d.moved&&Math.hypot(x-d.x,y-d.y)<(p.alt&&(d.items||d.trim)?1:5))return;
@@ -477,7 +477,7 @@ function bindTimeline(){
     }else seek(d.f)
    }
   }
-  if(d.range){if(!range||d.f===snap(pointer(e).f))range=null;else seek(range[0])}
+  if(d.range){if(!range||!d.rangeMoved)range=null;else seek(range[0])}
   if(e.pointerType==='touch'&&!on('select')){
    let item=!on('select')&&!d.moved&&d.y>topY&&d.x>left&&(d.items?.has(selected)||d.c===selected)&&selected;
    if(item&&lastTap?.item===item&&performance.now()-lastTap.time<380&&Math.hypot(d.x-lastTap.x,d.y-lastTap.y)<32){
@@ -493,12 +493,21 @@ function bindTimeline(){
   }
   if(p.y<topY||!p.row?.l)return;
   e.preventDefault();
-  const c=p.part?.clips.find(c=>p.f>=c.start&&p.f<c.start+c.length);
+  const c=clipAt(p);
   if(c){if(!group.has(c)){group.clear();selectItem(c)}clipSettings(c,p.row.l)}
  };
  canvas.ondblclick=e=>{if(!document.querySelector('dialog[open]')&&!on('select')&&selected&&pointer(e).x>left&&pointer(e).y>topY)$('clip').click()};
  view.addEventListener('wheel',e=>{
   suspendFollow=performance.now()+2000;
+  if(e.altKey&&e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+   if(drag||recorder||pending||!(e.deltaY||e.deltaX))return;
+   const p=pointer(e);
+   if(p.x<left||p.y<topY)return;
+   const env=p.row?.env,hit=clipAt(p)||(env&&p.f>=env.start&&p.f<env.start+env.length?env:null);
+   if(!hit)return;
+   e.preventDefault();
+   nudgeItems(-Math.sign(e.deltaY||e.deltaX),group.has(hit)?[...group]:[hit]);return
+  }
   if(!e.ctrlKey&&!e.metaKey)return;
   e.preventDefault();
   if(drag||!e.deltaY)return;

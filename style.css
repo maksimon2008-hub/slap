@@ -200,6 +200,11 @@ body{height:100vh;height:100dvh}
 
 
 .analysisResult:not(:empty){text-align:center;padding:17px 7px;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--ac);border-radius:11px}
+.delayPanel{display:grid;gap:10px;padding:13px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);overflow-wrap:anywhere}
+.delayPanel [aria-live]{display:grid;gap:5px;font-size:13px;color:var(--fg);text-align:center}
+.delayPanel strong{font:700 29px/1.1 ui-monospace,monospace;color:var(--ac)}
+.delayPanel progress{display:block;width:100%;height:6px;accent-color:var(--ac)}
+.delayPanel small{line-height:1.45}
 .analysisResult small{display:block;margin-top:5px;font-weight:500}
 .analysisResult:empty,dialog section [hidden]{display:none}
 #tempoValue{width:46%;font:600 19px ui-monospace,monospace;text-align:center}

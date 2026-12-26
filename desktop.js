@@ -34,8 +34,7 @@ function moveCursor(delta){
  if(recorder||pending)return;
  seek(Math.min(endFrame,head+delta));follow()
 }
-function nudgeItems(ms){
- const items=group.size?[...group]:[selected||autoSel].filter(Boolean);
+function nudgeItems(ms,items=group.size?[...group]:[selected||autoSel].filter(Boolean)){
  if(!items.length||recorder||pending)return;
  const dt=clamp(ms*48,-Math.min(...items.map(a=>a.start)),limit-Math.max(...items.map(a=>a.start+a.length)));
  if(!dt)return;
@@ -96,7 +95,7 @@ function shortcuts(){
  function filter(){
   body.replaceChildren();let count=0;
   for(const [name,items] of [...bindings,['Мышь и касания',[
-   ['ПКМ','Меню канала или клипа. В колонке «Дорожки» — добавить дорожку'],['Alt + перетаскивание','Точный сдвиг и подрезка без магнита, скорость 1/20'],['Удержание','На номере канала — меню. На Mix — автоматизация'],
+   ['ПКМ','Меню канала или клипа. В колонке «Дорожки» — добавить дорожку'],['Alt+перетаскивание','Двигать и подрезать клипы без магнита'],['Shift+Alt+колесо','Сдвинуть клип под мышью или группу на 1 мс'],['Удержание','На номере канала — меню. На Mix — автоматизация'],
    ['Mod+клик','Добавить клип к выделению'],['Mod+колесо','Масштаб таймлайна'],['Shift+линейка','Задать диапазон'],['2× клик','На клипе — параметры. На графике EQ — новая полоса']
   ]]]){
    const lines=items.filter(([code,action])=>(name+' '+keyTitle(code)+' '+action).toLowerCase().includes(field.value.trim().toLowerCase()));
@@ -118,6 +117,9 @@ for(const [,items] of bindings)for(const [code,label,cmd] of items){
  }
 }
 window.onkeydown=e=>{
+ if(e.key==='Alt'&&(drag?.items||drag?.trim||view.matches(':hover')&&$('library').hidden&&!modal.open)){
+  e.preventDefault();return
+ }
  if(e.defaultPrevented||Library.busy||e.isComposing||e.altKey||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea,[contenteditable=true]'))return;
  const combo=(e.ctrlKey||e.metaKey?'Mod+':'')+(e.shiftKey?'Shift+':'')+e.code;
  let cmd=keyMap.get(combo);

@@ -3,7 +3,7 @@
 @keyframes libWait{0%,55%{opacity:0}100%{opacity:1}}
 .libTop,.libBar{padding:0 var(--safeR) 0 var(--safeL);height:88px;flex-shrink:0;gap:10px}
 .libTop{border-bottom:1px solid var(--line);background:var(--panel)}
-.libBrand{display:flex;align-items:center;font-size:29px;font-weight:900;letter-spacing:-1.3px;gap:10px}
+.libBrand{color:var(--ac);display:flex;align-items:center;font-size:29px;font-weight:900;letter-spacing:-1.3px;gap:10px}
 .libTop button.plain,.libBar button:not(.primary){color:var(--sub)}
 .libBar{height:104px}
 .libBar h1{font-size:32px;letter-spacing:-.7px;margin:0}
