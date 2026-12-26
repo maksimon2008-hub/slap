@@ -59,11 +59,8 @@ async function unpack(input){
   for(let dest of Object.keys(ch.sends||{}))if(!/^(?:[1-9]|10)$/.test(dest))throw Error('Неверный канал');
 
   if(!ch.slots)ch.slots=['tune','eq','reverb'].filter(t=>ch[t]?.on).map(t=>({...ch[t],type:t}));
-  ch.slots=Array.from({length:10},(_,i)=>ch.slots[i]||null);
+  ch.slots=Array.from({length:10},(_,i)=>ch.slots[i]?readFx(ch.slots[i],true):null);
   for(let f of ch.slots)if(f){
-   if(!Object.hasOwn(titles,f.type))throw Error('Неизвестный эффект');
-   if(f.type==='denoise'&&(!Array.isArray(f.values)||f.values.length!==3||f.values.some((v,i)=>!Number.isFinite(v)||v<(param.denoise[i][2]??0)||v>(param.denoise[i][3]??100))))throw Error('Неверные параметры AI Denoiser');
-   if(f.type==='eq'&&f.bands?.length!==4)throw Error('Неверный EQ');
    if(f.automationExtra&&(!Array.isArray(f.automationExtra)||f.automationExtra.length>4095))throw Error('Неверные фрагменты');
    for(let a of [f.automation,...(f.automationExtra||[])])if(a){
     if(!Number.isInteger(a.start)||!Number.isInteger(a.length)||a.start<0||a.length<1||a.start+a.length>limit||
@@ -83,14 +80,16 @@ async function unpack(input){
  for(let l of s.lanes)restoreLayers(l);
  routing(s);return {s,files}
 }
-const titles={denoise:'AI Denoiser',tune:'Автотюн',eq:'Эквалайзер',reverb:'Реверберация',delay:'Delay',glow:'Glow',double:'Doubler',stereo:'Stereo Control',air:'SLAP AIR',chorus:'Chorus',flanger:'Flanger',dirt:'Dirt',deess:'De-Esser',formant:'Форманта'};
+const titles={denoise:'AI Denoiser',tune:'Auto-Tune 2.0',eq:'Parametric EQ',comp:'Compressor',limit:'Limiter',reverb:'Реверберация',delay:'Delay',glow:'Glow',double:'Doubler',stereo:'Stereo Control',air:'SLAP AIR',chorus:'Chorus',flanger:'Flanger',dirt:'Dirt',deess:'De-Esser',formant:'Форманта'};
 const param={
  denoise:[['Strength',72],['Выход',0,-18,12,null,.1],['Режим',1,0,2]],
- tune:[['Сила',90,0,100,'amount'],['Камертон',440,430,450,'ref']],
- eq:[['Срез',0,0,350,'cut']],reverb:[['Эффект',16,0,100,'wet'],['Время',1.65,.2,6,'time',.01],['Отражение',25,0,160,'pre']],
+ comp:[['Порог',-22,-60,0,null,.1],['Ratio',4,1,20,null,.1],['Атака',8,.1,100,null,.1],['Спад',110,10,800],['Выход',3,-12,24,null,.1]],
+ limit:[['Потолок',-1,-24,0,null,.1],['Вход',0,-12,18,null,.1],['Спад',90,5,500]],
+ tune:[['Retune Speed',32,0,100,'speed'],['Humanize',18,0,100,'human'],['Сила',90,0,100,'amount'],['Tracking',50,0,100,'tracking'],['Камертон',440,430,450,'ref']],
+ eq:[['Срез',0,0,350,'cut']],reverb:[['Эффект',16,0,100,'wet'],['Время',1.65,.2,6,'time',.01],['Отражение',25,0,160,'pre'],['Тон',6300,1000,17000,'tone'],['Ширина',88,0,100,'width'],['Срез',165,30,600,'low']],
  delay:[['Время, мс',375,10,1500,'ms'],['Повтор',35,0,85,'feedback'],['Эффект',28,0,100,'wet'],['Тон',6800,400,20000,'tone']],
- double:[['Сдвиг',19,10,40,'ms'],['Разброс',4,0,8,'depth',.1],['Темп',.42,.1,2,'rate',.01],['Эффект',35,0,100,'wet']],
- stereo:[['Ширина',125,0,200,'width'],['Панорама',0,-100,100,'pan'],['Моно НЧ',120,30,500,'bass']],
+ double:[['Сдвиг',19,10,40,'ms'],['Разброс',4,0,8,'depth',.1],['Темп',.42,.1,2,'rate',.01],['Эффект',35,0,100,'wet'],['Ширина',100,0,150,'width']],
+ stereo:[['Ширина',125,0,200,'width'],['Панорама',0,-100,100,'pan'],['Моно НЧ',120,30,500,'bass'],['Вход',0,-18,12,'input',.1],['Выход',0,-18,12,'output',.1]],
  glow:[['Насыщение',42,0,100,'amount'],['Профиль',0,0,3,'mode'],['Выход',0,-18,6,'trim']],
  air:[['Присутствие',24],['Воздух',32],['Выход',0,-18,6]],
  chorus:[['Скорость',.7,.1,5,null,.1],['Глубина',60],['Ширина',80]],
@@ -101,7 +100,7 @@ const param={
 };
 function newFx(type){
  let f={type,on:true,mix:1};
- if(type==='eq')f.bands=[110,400,3200,10500].map(v=>[v,0,1]);
+ if(type==='eq')f.bands=[110,400,3200,10500].map((v,i)=>bandData([v,0,1],i));
  param[type].forEach(([,v,,,key],i)=>{if(key)f[key]=v;else(f.values??=[])[i]=v});return f
 }
 function routing(s){
@@ -125,16 +124,91 @@ function wet(f,t){
  return y+u*(p[i][1]-y)
 }
 const lowpass=hz=>1-Math.exp(-TAU*hz/SR),soft=x=>x/Math.sqrt(1+x*x);
+const shapes={BELL:'Bell',LOW:'Low Cut',HIGH:'High Cut',LS:'Low Shelf',HS:'High Shelf',NOTCH:'Notch'};
+function bandData(b,i){
+ if(!Array.isArray(b)||b.length<3||!b.slice(0,3).every(Number.isFinite))throw Error('Неверные параметры EQ');
+ const shelf=b.length<4&&(i===0||i===3),type=shelf?(i?'HS':'LS'):b[3]??'BELL';
+ if(!Object.hasOwn(shapes,type))throw Error('Неизвестный фильтр EQ');
+ return [clamp(b[0],20,20000),clamp(b[1],-24,24),shelf?.7071068:clamp(b[2],.1,30),type,clamp(Math.floor((+b[4]||12)/6),1,8)*6]
+}
+// The same loader runs for Android projects and standalone channel files.
+function readFx(raw,project=false){
+ if(!raw||!Object.hasOwn(titles,raw.type))throw Error('Неизвестный эффект');
+ const f=newFx(raw.type);
+ f.on=raw.on!==false;
+ if(raw.mix!=null){
+  if(!Number.isFinite(raw.mix)||raw.mix<0||raw.mix>1)throw Error('Неверный Mix');
+  f.mix=raw.mix
+ }
+ if(f.type==='eq'){
+  if(!Array.isArray(raw.bands)||!raw.bands.length||raw.bands.length>12)throw Error('EQ поддерживает от 1 до 12 полос');
+  f.bands=raw.bands.map(bandData)
+ }
+ for(const [i,[,init,lo=0,hi=100,key]] of param[f.type].entries()){
+  const v=key?raw[key]:raw.values?.[i];
+  if(v!=null&&!Number.isFinite(v))throw Error('Неверное значение параметра FX');
+  const val=clamp(v??init,lo,key==='speed'?200:hi);
+  if(key)f[key]=val;else f.values[i]=val
+ }
+ if(f.type==='glow')f.mode=Math.round(f.mode);
+ if(f.type==='denoise')f.values[2]=Math.round(f.values[2]);
+ if(f.type==='eq'&&f.bands.length===12)f.cut=0;
+ const ints=f.type==='tune'?{root:11,scale:6,range:2,custom:4095}:f.type==='stereo'?{law:2,curve:2,listen:2}:{};
+ for(const [key,max] of Object.entries(ints))f[key]=clamp(Math.round(+raw[key]||0),0,max);
+ if(f.type==='tune'&&!f.custom)f.custom=4095;
+ for(const key of ({tune:['fast'],delay:['ping'],stereo:['flip','bassOn','invL','invR','dual']}[f.type]||[]))f[key]=!!raw[key];
+ for(const key of ['automation','automationExtra'])if(raw[key]!=null){
+  if(!project)throw Error('Файл канала не должен содержать автоматизацию');
+  f[key]=raw[key]
+ }
+ return f
+}
 function eqCoeffs(f){
- return [[f.cut,0,.7071068],...f.bands].map(([hz,db,q],k)=>{
-  if(k===0?hz<20:Math.abs(db)<.001)return [1,0,0,0,0];
-  const a=10**(db/40),w=TAU*hz/SR,c=Math.cos(w),s=Math.sin(w),h=s/(2*q),t=Math.sqrt(2*a)*s,l=a+1,m=a-1;
-  const normal=(x,y,z,p,q,r)=>[x/p,y/p,z/p,q/p,r/p];
-  if(!k)return normal((1+c)/2,-1-c,(1+c)/2,1+h,-2*c,1-h);
-  if(k===1)return normal(a*(l-m*c+t),2*a*(m-l*c),a*(l-m*c-t),l+m*c+t,-2*(m+l*c),l+m*c-t);
-  if(k===4)return normal(a*(l+m*c+t),-2*a*(m+l*c),a*(l+m*c-t),l-m*c+t,2*(m-l*c),l-m*c-t);
-  return normal(1+h*a,-2*c,1-h*a,1+h/a,-2*c,1-h/a)
- })
+ const out=[],bands=f.bands;
+ function normal(x,y,z,p,q,r){out.push([x/p,y/p,z/p,q/p,r/p])}
+ for(let i=f.cut>=20?-1:0;i<bands.length;i++){
+  const [hz,db,q,shape,slope]=i<0?[f.cut,0,.7071068,'LOW',12]:bands[i][3]?bands[i]:bandData(bands[i],i);
+  const a=10**(db/40),w=TAU*hz/SR,c=Math.cos(w),sn=Math.sin(w),h=sn/(2*q),t=2*Math.sqrt(a)*h,l=a+1,m=a-1;
+  if(shape==='LOW'||shape==='HIGH'){
+   const order=slope/6,hp=shape==='LOW',k=Math.tan(w/2);
+   if(order%2)hp?normal(1,-1,0,1+k,k-1,0):normal(k,k,0,1+k,k-1,0);
+   for(let j=Math.floor(order/2)-1;j>=0;j--){
+    const r=sn*Math.sin(Math.PI*(2*j+1)/(2*order))*(j?1:.70710678/q);
+    if(hp)normal((1+c)/2,-1-c,(1+c)/2,1+r,-2*c,1-r);
+    else normal((1-c)/2,1-c,(1-c)/2,1+r,-2*c,1-r)
+   }
+  }else if(shape==='LS')normal(a*(l-m*c+t),2*a*(m-l*c),a*(l-m*c-t),l+m*c+t,-2*(m+l*c),l+m*c-t);
+  else if(shape==='HS')normal(a*(l+m*c+t),-2*a*(m+l*c),a*(l+m*c-t),l-m*c+t,2*(m-l*c),l-m*c-t);
+  else if(shape==='NOTCH')normal(1,-2*c,1,1+h,-2*c,1-h);
+  else normal(1+h*a,-2*c,1-h*a,1+h/a,-2*c,1-h/a)
+ }
+ return out
+}
+function prepareEq(z,f){
+ if(z.config===f)return;
+ z.config=f;
+ const target=eqCoeffs(f),count=Math.max(z.coefs?.length||0,target.length);
+ z.filters??=[];z.coefs??=target.map(a=>a.slice());
+ z.target=target;z.ramp=240;
+ while(z.filters.length<count)z.filters.push([0,0,0,0]);
+ while(z.coefs.length<count)z.coefs.push([1,0,0,0,0]);
+ while(target.length<count)target.push([1,0,0,0,0]);
+ z.trace??=new Float32Array(2048);z.cursor??=0
+}
+function dynamics(f,z){
+ const v=f.values,limit=f.type==='limit',ceiling=10**(v[0]/20),pre=limit?lin(v[1]):1,post=limit?1:lin(v[4]);
+ const attack=limit?1:1-Math.exp(-1/(48*v[2])),release=1-Math.exp(-1/(48*(limit?v[2]:v[3]))),power=limit?1:1-1/v[1];
+ z.gain??=1;z.desired??=1;z.crest??=0;z.counter??=0;
+ return (l,r)=>{
+  const peak=Math.max(Math.abs(l),Math.abs(r))*pre;
+  if(limit)z.desired=peak>ceiling?ceiling/peak:1;
+  else{
+   z.crest=Math.max(z.crest,peak);
+   if(++z.counter===8){z.desired=z.crest>ceiling?(ceiling/z.crest)**power:1;z.counter=z.crest=0}
+  }
+  z.gain+=(z.desired-z.gain)*(z.desired<z.gain?attack:release);
+  const gain=z.gain*pre*post;z.l=l*gain;z.r=r*gain
+ }
 }
 function room(f,z){
  const lengths=[1259,1423,1613,1789,1987,2213,2447,2719];
@@ -182,18 +256,19 @@ class VocalTuner{
   this.pos=this.left=this.phase=this.period=this.wet=this.elapsed=0;
   this.ratio=1;this.held=this.note=-1
  }
- detect(range){
+ detect(range,fast,tracking){
   const lo=range===1?59:range===2?122:65,hi=range===1?395:range===2?1100:930;
-  const max=Math.floor(8000/lo)+1,min=Math.floor(8000/hi),count=range===2?146:194,size=count+max+2;
+  const max=Math.floor(8000/lo)+1,min=Math.floor(8000/hi),count=fast?Math.max(max,112):range===2?146:194,size=count+max+2;
   if(this.pos<size*6)return 0;
   const {ring,wave,diff,cost}=this;
-  let mean=0,power=0,j=2*(this.pos-size*6);
+  let mean=0,power=0,full=0,j=2*(this.pos-size*6);
   for(let i=0;i<size;i++){
    let x=0;
-   for(let h=0;h<6;h++,j+=2)x+=ring[j&8191];
+   for(let h=0;h<6;h++,j+=2){const sample=ring[j&8191];x+=sample;full+=sample*sample}
    x/=6;wave[i]=x;power+=x*x;mean+=x
   }
-  if(power-mean*mean/size<4e-9*size)return 0;
+  const ac=power-mean*mean/size,voiced=6*ac/Math.max(1e-12,full);
+  if(ac<36/1073741824*size||voiced<.23)return 0;
   let sum=0,best=0,score=1;
   cost[0]=1;
   for(let lag=1;lag<=max+1;lag++){
@@ -206,7 +281,7 @@ class VocalTuner{
     best=m;score=cost[m];if(score<.145)break
    }
   }
-  if(!best||score>.31)return 0;
+  const threshold=.17+.0024*tracking;if(!best||score>threshold)return 0;
   const slope=diff[best-1]+diff[best+1]-2*diff[best];
   let period=6*(best+(slope>0?clamp(.5*(diff[best-1]-diff[best+1])/slope,-.5,.5):0));
   const mid=Math.round(period),start=2*(this.pos-mid-425);
@@ -219,35 +294,37 @@ class VocalTuner{
   }
   const denom=diff[0]+diff[2]-2*diff[1];
   if(denom>0)period=mid+clamp(.5*(diff[0]-diff[2])/denom,-.9,.9);
-  this.confidence=clamp((.31-score)/.17,0,1);
+  const clean=clamp((threshold-score)/(.52*threshold),0,1);
+  this.confidence=clean*clean*(3-2*clean)*clamp((voiced-.23)/.36,0,1);
   return SR/period>=lo&&SR/period<=hi?period:0
  }
  analyze(f){
-  this.left=480;
-  const found=this.detect(f.range||0);
+  const hop=this.left=f.fast?240:480;
+  const found=this.detect(f.range||0,f.fast,f.tracking??50);
   const note=found?69+12*Math.log2(SR/found/(f.ref||440)):0;
   // Fade to dry before reacquiring a different period. Never jump a read head
   // with non-zero weight, including at a voiced / unvoiced boundary.
   if(!found||f.amount===0||this.wet>.00001&&Math.abs(note-this.note)>2){
-   this.dw=-this.wet/480;this.dr=(1-this.ratio)/480;this.dp=0;
+   this.dw=-this.wet/hop;this.dr=(1-this.ratio)/hop;this.dp=0;
    this.held=this.note=-1;this.elapsed=0;return
   }
   const fresh=this.wet<.00001||this.note<0;
-  const filtered=this.note=fresh?note:this.note*.18+note*.82;
+  const inertia=f.fast?.43:.32;
+  const filtered=this.note=fresh?note:this.note*inertia+note*(1-inertia);
   const root=f.root||0,mask=[4095,0xab5,0x5ad,0x9ad,0x295,0x4a9][f.scale??0]||f.custom||4095;
   let chosen=Math.round(filtered),distance=Infinity;
   for(let i=Math.round(filtered)-7;i<=Math.round(filtered)+7;i++){
    const d=Math.abs(i-filtered);
    if(d<distance&&(mask&(1<<((i-root+120)%12)))){distance=d;chosen=i}
   }
-  if(!fresh&&this.held>=0&&Math.abs(filtered-this.held)<distance+.16&&
+  if(!fresh&&this.held>=0&&Math.abs(filtered-this.held)<distance+.12+.12*(1-this.confidence)&&
    (mask&(1<<((this.held-root+120)%12))))chosen=this.held;
-  this.elapsed=chosen===this.held?this.elapsed+10:0;this.held=chosen;
+  this.elapsed=chosen===this.held?this.elapsed+hop/48:0;this.held=chosen;
   const amount=(f.amount??90)*.01*(1-.82*Math.min(1,this.elapsed/175)*(f.human??18)*.01);
   const wanted=2**(clamp((chosen-filtered)*amount,-6,6)/12),speed=f.speed??32;
   if(fresh){this.period=found;this.phase=0;this.ratio=speed<.5?wanted:1}
-  this.dr=(wanted-this.ratio)*(speed<.5?1:1-Math.exp(-10/speed))/480;
-  this.dp=(found-this.period)/480;this.dw=(this.confidence-this.wet)/480
+  this.dr=(wanted-this.ratio)*(speed<.5?1:1-Math.exp(-hop/(48*speed)))/hop;
+  this.dp=(found-this.period)/hop;this.dw=(this.confidence-this.wet)/hop
  }
  past(x,c){
   const i=Math.floor(x),k=(i*2+c)&8191,a=this.ring[k];
@@ -284,7 +361,8 @@ function processFX(f,z,b,n,at){
   return z.d[j]+(z.d[k]-z.d[j])*(frames-i)
  };
  const reverb=type==='reverb'?room(f,z):null;
- if(type==='eq'){z.filters??=Array.from({length:5},()=>[0,0,0,0]);z.coefs=eqCoeffs(f)}
+ if(type==='eq')prepareEq(z,f);
+ const compressor=type==='comp'||type==='limit'?dynamics(f,z):null;
  const shift=(v[1]-v[0])/4,vowel=type==='formant'&&shift?formants(z,shift):null;
  const tone=lowpass(f.tone||6800),drive=lin((v[0]||0)*.27),ratio=2**((v[0]||0)/12);
  const cut=lowpass(type==='deess'?v[0]:type==='dirt'?800+190*v[2]:2700),top=lowpass(10000),threshold=10**((v[1]||0)/20);
@@ -296,7 +374,23 @@ function processFX(f,z,b,n,at){
  const comp=(k,l,r,a,d)=>{let x=Math.max(Math.abs(l),Math.abs(r))*weights[k],p=z.peaks[k];p+=(x-p)*(x>p?a:d);z.peaks[k]=p;return weights[k]/(1+2.8*Math.max(0,p-.12))};
  for(let i=0;i<n;i++){
   const j=i*2,L=b[j],R=b[j+1],mix=wet(f,at+i),u=z.low,h=z.high;
-  if(reverb)reverb(L,R);
+  if(compressor)compressor(L,R);
+  else if(type==='eq'){
+   if(z.ramp>0){
+    const step=1/z.ramp--;
+    for(let k=0;k<z.coefs.length;k++){
+     const a=z.coefs[k],t=z.target[k];
+     for(let p=0;p<5;p++)a[p]+=(t[p]-a[p])*step
+    }
+   }
+   let l=L,r=R;
+   for(let k=0;k<z.coefs.length;k++){
+    const h=z.filters[k],a=z.coefs[k],x=l*a[0]+h[0],y=r*a[0]+h[2];
+    h[0]=a[1]*l-a[3]*x+h[1];h[1]=a[2]*l-a[4]*x;
+    h[2]=a[1]*r-a[3]*y+h[3];h[3]=a[2]*r-a[4]*y;l=x;r=y
+   }
+   z.l=l;z.r=r;z.trace[z.cursor++&2047]=(l+r)*.5
+  }else if(reverb)reverb(L,R);
   else if(type==='delay'){
    u[0]+=tone*(tap(f.ms*48,0)-u[0]);u[1]+=tone*(tap(f.ms*48,1)-u[1]);
    z.d[z.pos*2]=(f.ping?(L+R)*.5:L)+u[f.ping?1:0]*f.feedback*.01;
@@ -337,11 +431,6 @@ function processFX(f,z,b,n,at){
      if(c)z.phase+=TAU*v[0]/SR
     }
     z.d[z.pos*2+c]=input
-   }else if(type==='eq'){
-    for(let k=0;k<5;k++){
-     let h=z.filters[k],a=z.coefs[k],p=c*2,r=y*a[0]+h[p];
-     h[p]=a[1]*y-a[3]*r+h[p+1];h[p+1]=a[2]*y-a[4]*r;y=r
-    }
    }else if(type==='air'){u[c]+=cut*(x-u[c]);h[c]+=top*(x-h[c]);y=(x+soft((h[c]-u[c])*v[0]*.022)+soft((x-h[c])*v[1]*.045))*out}
    else if(type==='dirt'){let a=x*drive;u[c]+=cut*((1-v[1]*.01)*soft(a)+v[1]*.01*clamp(a*2,-1,1)-u[c]);y=u[c]*out}
    if(c)z.r=y;else z.l=y

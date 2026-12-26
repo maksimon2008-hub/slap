@@ -1,5 +1,5 @@
 'use strict';
-const tints={denoise:'#55dfc2',tune:'#bf9aff',eq:'#62d6ff',reverb:'#81aaff',delay:'#56e7c0',glow:'#ffb85a',stereo:'#89e1ef',double:'#ff90bc',air:'#95ebff',flanger:'#88b4ff',chorus:'#cfa2ff',dirt:'#ff9161',deess:'#96ebac',formant:'#f4aaea'};
+const tints={comp:'#ffa961',limit:'#ff737b',denoise:'#55dfc2',tune:'#bf9aff',eq:'#62d6ff',reverb:'#81aaff',delay:'#56e7c0',glow:'#ffb85a',stereo:'#89e1ef',double:'#ff90bc',air:'#95ebff',flanger:'#88b4ff',chorus:'#cfa2ff',dirt:'#ff9161',deess:'#96ebac',formant:'#f4aaea'};
 let depth=4,mixWindow,pluginWindows=new Map(),vuBars=[],mixMeters=[],windowRects=new Map();
 const channelName=k=>s.mixer[k].name||(['Мастер','Бит','Вокал'][k]||'Канал '+pad(k));
 function windowRect(win,x,y,w,h){
@@ -26,7 +26,12 @@ function floatPanel(key,name,width,height,accent,closed){
  const corner=el('div',win.base,'','resize');corner.title='Изменить размер';
  let delta=accent?pluginWindows.size*20:0;
  const set=({x,y,w,h})=>windowRect(win,x,y,w,h);
- set(windowRects.get(key)||{x:(innerWidth-width)/2+delta,y:Math.max(4,(innerHeight-height)/2-12)+delta,w:width,h:height});
+ const initial=()=>{
+  const w=Math.min(innerWidth-(innerWidth>700?32:8),width),h=Math.min(innerHeight-(accent?12:innerHeight>540?88:8),height);
+  return {x:(innerWidth-w)/2+delta,y:Math.max(4,(innerHeight-h)/2-12)+delta,w,h}
+ };
+ win.refit=()=>set(win.beforeMax?{x:0,y:0,w:innerWidth,h:innerHeight}:windowRects.get(key)||initial());
+ win.refit();
  for(let part of [corner,bar]){
   part.onpointerdown=e=>{
    if(e.target.closest('button')||e.button!==0)return;
@@ -38,7 +43,7 @@ function floatPanel(key,name,width,height,accent,closed){
     else windowRect(win,x,y,Math.min(innerWidth-x,w+dx),Math.min(innerHeight-y,h+dy))
    }
   };
-  part.onlostpointercapture=()=>{part.onpointermove=null;windowRects.set(key,win.rect)}
+  part.onlostpointercapture=()=>{part.onpointermove=null;if(!win.beforeMax)windowRects.set(key,win.rect)}
  }
  bar.ondblclick=e=>{
   if(e.target.closest('button'))return;
@@ -47,7 +52,7 @@ function floatPanel(key,name,width,height,accent,closed){
  };
  return win
 }
-window.addEventListener('resize',()=>{for(let w of $('windows').children){let r=w.rect;windowRect(w,r.x,r.y,r.w,r.h)}});
+window.addEventListener('resize',()=>{for(let w of $('windows').children)w.refit?.()});
 function adjust(node,read,set,lo,hi,step,reset,compact=false,menu){
  node.tabIndex=0;node.setAttribute('role','slider');node.setAttribute('aria-valuemin',lo);node.setAttribute('aria-valuemax',hi);
  let last=0,startY,startX,initial,moved,timer,menuOpened,wheelTime=0;
@@ -98,7 +103,7 @@ function dial(parent,name,obj,k,lo,hi,step,reset,unit='',cls='',fn=()=>{},menu){
   arc(40,start,start+sweep,'#0c1015',cls?7:4);
   arc(40,Math.min(start+sweep*zero,end),Math.max(start+sweep*zero,end),a,cls?5.5:3.4);
   if(cls==='mini'){
-   label.textContent=Math.round(value);n.setAttribute('aria-valuenow',value);return
+   label.textContent=n.closest('#quick')?Math.abs(value)>=1000?+(value/1000).toFixed(1)+'k':+value.toFixed(step<1?1:0):Math.round(value);n.setAttribute('aria-valuenow',value);return
   }
   g.beginPath();g.fillStyle='#0a0e14';g.arc(0,1,35.5,0,TAU);g.fill();
   const grad=g.createRadialGradient(-13,-18,0,0,0,36);grad.addColorStop(0,'#555d6c');grad.addColorStop(.7,'#2d323d');grad.addColorStop(1,'#151921');
@@ -114,6 +119,7 @@ function dial(parent,name,obj,k,lo,hi,step,reset,unit='',cls='',fn=()=>{},menu){
 function showLevels(){
  for(let w of pluginWindows.values())w.traceRequest?.();
  let scale=v=>v<.001?0:clamp(1+20*Math.log10(v)/60,0,1);
+ for(let i=0;i<2;i++)$('peak'+i).style.transform='scaleX('+(playing?scale(levels[i]):0)+')';
  if(!take)$('level').style.transform='scaleX('+scale(Math.max(levels[0],levels[1]))+')';
  if(mixWindow){
   for(let i=0;i<vuBars.length;i++)vuBars[i].style.transform='scaleY('+(1-scale(levels[i]))+')';
@@ -147,7 +153,7 @@ function fader(parent,m,k){
 }
 function openMixer(){
  if(mixWindow){mixWindow.up();return}
- let w=mixWindow=floatPanel('mixer','Микшер',Math.min(1160,innerWidth-32),Math.min(638,innerHeight-90),null,()=>{
+ let w=mixWindow=floatPanel('mixer','Микшер',1160,638,null,()=>{
   mixWindow=null;$('mix').classList.remove('on');vuBars=[];mixMeters=[]
  });
  w.id='mixer';$('mix').classList.add('on');
@@ -158,16 +164,17 @@ function openMixer(){
 }
 function closeWindows(){for(let w of [...pluginWindows.values()])w.close();mixWindow?.close()}
 function mixer(){
+ quickRefresh();
  for(let [fx,w] of pluginWindows)if(!s.mixer[w.bus].slots.includes(fx))w.close();else w.sync()
  if(!mixWindow)return;
  let b=$('buses'),rack=$('rack'),scroll=b.scrollLeft,scrollY=rack.scrollTop;
  b.replaceChildren();rack.replaceChildren();vuBars=[];mixMeters=[];
  s.mixer.forEach((m,k)=>{
   let ch=el('div',b,'','channel'+(k===bus?' chosen':'')),num=m.slots.filter(Boolean).length;
-  let color=k===0||k===1?'var(--beat)':k===2||num||s.lanes.some(l=>l.clips.some(c=>route(l,c)===k))?'var(--voice)':'var(--sub)';
+  const color=channelTint(k);ch.style.setProperty('--ink',ink(color));
   ch.style.setProperty('--tint',color);
   let choose=()=>{bus=k;mixer()};
-  btn(ch,k?pad(k):'M',choose,'channelNo');el('b',ch,channelName(k));m.pan??=0;
+  btn(ch,k?pad(k):'M',choose,'channelNo');el('b',ch,channelName(k)).title=channelName(k);channelPress(ch,k);m.pan??=0;
   dial(ch,'Панорама',m,'pan',-1,1,.01,0,'','mini pan');
   let r=el('div',ch,'','row');
   for(let key of k?['mute','solo']:['mute'])btn(r,k?(key==='mute'?'M':'S'):'Mute',()=>{remember();m[key]=!m[key];mixer();syncSound(true)},m[key]?'active':'');
@@ -181,7 +188,7 @@ function mixer(){
  let chooser=el('select',hdr,'','space');
  chooser.title='Канал микшера';s.mixer.forEach((v,j)=>chooser.add(new Option((j?pad(j)+'   ':'')+channelName(j),j)));
  chooser.value=k;chooser.onchange=()=>{bus=+chooser.value;mixer()};
- btn(hdr,'✎',()=>{m.name??=channelName(k);edit('Имя канала',m,'name')},'plain').title='Переименовать';
+ btn(hdr,'⋮',()=>channelMenu(k),'plain channelDots').title='Меню канала · Shift + M';
  btn(hdr,m.bypass?'FX выкл':'FX  '+m.slots.filter(Boolean).length,()=>{remember();m.bypass=!m.bypass;mixer();syncSound(true)},m.bypass?'':'on').title='Обход всех эффектов';
  if(k){let send=btn(rack,'Посылы',()=>sends(k),'sends');el('b',send,Object.keys(m.sends||{}).join(', ')||'＋')}
  const slots=el('div',rack);slots.id='slots';
@@ -190,13 +197,25 @@ function mixer(){
   if(f){
    let handle=el('div',r,'','handle');el('span',handle,pad(i+1));handle.title='Перетащите для изменения порядка';
    let dest;
-   handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);dest=i};
+   function shiftRows(next){
+    const step=slots.children[1].offsetTop-slots.children[0].offsetTop;
+    [...slots.children].forEach((row,index)=>{
+     const offset=index===i?next-i:index>i&&index<=next?-1:index<i&&index>=next?1:0;
+     row.style.transform=offset?'translateY('+offset*step+'px)':''
+    })
+   }
+   handle.onpointerdown=e=>{if(e.button)return;handle.setPointerCapture(e.pointerId);dest=i;r.classList.add('drop')};
    handle.onpointermove=e=>{
     if(!handle.hasPointerCapture(e.pointerId))return;
-    let target=document.elementFromPoint(e.clientX,e.clientY)?.closest('#slots .row');
-    slots.children[dest]?.classList.remove('drop');dest=[...slots.children].indexOf(target);target?.classList.add('drop')
+    const bounds=rack.getBoundingClientRect();
+    if(e.clientY>bounds.bottom-22)rack.scrollTop+=12;
+    if(e.clientY<bounds.top+22)rack.scrollTop-=12;
+    const step=slots.children[1].offsetTop-slots.children[0].offsetTop;
+    const at=clamp(Math.floor((e.clientY-slots.getBoundingClientRect().top)/step),0,9);
+    if(dest!==at)shiftRows(dest=at)
    };
-   handle.onpointerup=()=>{slots.children[dest]?.classList.remove('drop');if(dest>=0&&dest!==i)moveSlot(k,i,dest)};
+   handle.onpointerup=()=>{r.classList.remove('drop');if(dest>=0&&dest!==i)moveSlot(k,i,dest)};
+   handle.onpointercancel=()=>{r.classList.remove('drop');shiftRows(i)};
    icon(btn(r,'',()=>{remember();f.on=!f.on;syncSound(true);mixer();pluginWindows.get(f)?.sync()},'power '+(f.on?'lit':'')),'power');
    let title=btn(r,titles[f.type],()=>openPlugin(k,f),'slot'+(f.on?'':' off'));title.style.setProperty('--color',tints[f.type]);
    const obj={mix:Math.round((f.mix??1)*100)};
@@ -208,8 +227,9 @@ function mixer(){
   }
  });
  rack.scrollTop=scrollY;mixWindow.info.replaceChildren();
- if(selected&&k)btn(mixWindow.info,'Назначить клипу канал '+pad(k),()=>{remember();selected.bus=k;refresh()},'on');
- else mixWindow.info.textContent='Выберите клип на дорожке, чтобы назначить канал';
+ const targets=selectedClips();
+ if(targets.length&&k)btn(mixWindow.info,'Канал '+pad(k)+'  →  '+targets.length+' клип.',()=>{remember();for(const c of targets)c.bus=k;refresh()},'on');
+ else mixWindow.info.textContent='Удержание или ПКМ по каналу · пресеты и цвет';
  mixWindow.hint.textContent='Клипов на канале   '+s.lanes.reduce((v,l)=>v+l.clips.filter(c=>!k||route(l,c)===k).length,0);
  showLevels()
 }
@@ -243,7 +263,7 @@ function pick(k,i){
 }
 function moveSlot(k,i,j){
  let slots=s.mixer[k].slots;
- remember();[slots[i],slots[j]]=[slots[j],slots[i]];modal.close();refresh()
+ remember();slots.splice(j,0,slots.splice(i,1)[0]);modal.close();refresh()
 }
 function slotMenu(k,i){
  let m=s.mixer[k],f=m.slots[i];
@@ -284,6 +304,12 @@ function plotFx(canvas,f,col,index){
   return
  }
  if(eq){
+  if(canvas.values){
+   const bins=canvas.values;
+   g.beginPath();g.moveTo(0,320);
+   for(let i=0;i<bins.length;i++)g.lineTo(880*i/(bins.length-1),320-294*bins[i]);
+   g.lineTo(880,320);g.fillStyle=col+'42';g.fill()
+  }
   const coefs=eqCoeffs(f),px=hz=>Math.log10(hz/20)/3*880;
   line(0,170,880,170,'#ffffff47',2);
   g.font='19px system-ui';g.fillStyle='#a5b1c2';g.textAlign='center';
@@ -294,10 +320,10 @@ function plotFx(canvas,f,col,index){
    let w=TAU*20*1000**x/SR,c=Math.cos(w),d=Math.cos(2*w),sn=Math.sin(w),e=Math.sin(2*w);
    let amp=(a,b,z)=>(a+b*c+z*d)**2+(b*sn+z*e)**2;
    let y=0;for(let [a,b,z,h,j] of coefs)y+=10*Math.log10(amp(a,b,z)/amp(1,h,j));
-   return clamp(170-y*10,-10,350)
+   return clamp(170-y*6,-10,350)
   },1,true);
   f.bands.forEach(([hz,db],i)=>{
-   let x=px(hz),y=170-db*10;
+   let x=px(hz),y=170-db*6;
    g.beginPath();g.arc(x,y,18,0,TAU);g.fillStyle=i===index?col:'#101b25';g.fill();g.strokeStyle=col;g.lineWidth=3;g.stroke();
    g.fillStyle=i===index?'#0c1820':col;g.font='bold 21px system-ui';g.fillText(i+1,x,y+7)
   })
@@ -316,6 +342,16 @@ function plotFx(canvas,f,col,index){
   for(let i=1;i<=6;i++){
    g.beginPath();g.ellipse(440+f.pan*2,76,15+i*f.width*.22,i*11,0,0,TAU);g.strokeStyle=col+(i===6?'fc':'66');g.lineWidth=2;g.stroke()
   }
+ }else if(t==='comp'||t==='limit'){
+  const limiting=t==='limit',threshold=v[0];
+  const y=db=>138-(db+60)*1.8;
+  line(0,138,880,y(12),'#ffffff42',2);
+  line(0,y(threshold),880,y(threshold),col+'77',1);
+  path(x=>{
+   const input=72*x-60+(limiting?v[1]:0);
+   return y(limiting?Math.min(input,threshold):input-Math.max(0,input-threshold)*(1-1/v[1])+v[4])
+  },1,true);
+  g.fillStyle=col;g.font='600 17px system-ui';g.fillText(limiting?'PEAK   /   LIMITER':'STEREO LINK   /   COMPRESSOR',18,24)
  }else if(t==='glow'||t==='dirt'){
   let amt=t==='glow'?f.amount:v[0]+v[1];
   line(20,138,860,14,'#ffffff40',2);path(x=>76-62*Math.tanh((2*x-1)*(1+amt*.05)))
@@ -337,9 +373,14 @@ function plotFx(canvas,f,col,index){
 
 
 function openPlugin(k,f){
+ if(f.type==='eq'&&!pluginWindows.has(f)){
+  if(f.bands.some(b=>!b[3]))f.bands=f.bands.map(bandData);
+  if(f.cut>=20&&f.bands.length<12){f.bands.unshift([f.cut,0,.7071068,'LOW',12]);f.cut=0}
+ }
+ quickSelect(k,f,pluginWindows.get(f)?.band||0);
  if(pluginWindows.has(f))return pluginWindows.get(f).up();
- let t=f.type,eq=t==='eq',accent=tints[t],index=1,queued=false;
- let w=floatPanel('fx-'+t,titles[t],Math.min(innerWidth-16,560),Math.min(innerHeight-12,t==='denoise'?491:eq?452:t==='delay'||t==='stereo'?456:t==='tune'?410:360),accent,()=>pluginWindows.delete(f));
+ let t=f.type,eq=t==='eq',accent=tints[t],index=0,queued=false;
+ let w=floatPanel('fx-'+t,titles[t],560,t==='denoise'?491:eq?550:t==='delay'||t==='stereo'?456:t==='tune'||t==='reverb'?470:392,accent,()=>pluginWindows.delete(f));
  w.bus=k;pluginWindows.set(f,w);
  let power=btn(w.controls,'',()=>{remember();f.on=!f.on;w.sync();mixer();syncSound(true)});
  let graph=el('canvas',w.work,'','graph'+(eq?' eq':''));graph.width=880;graph.height=eq?340:152;
@@ -354,28 +395,23 @@ function openPlugin(k,f){
  };
  w.sync();
  const knobs=el('div',w.work,'','dials'),displays={};
- let units={cut:'Гц',ref:'Гц',pre:'мс',time:'с',tone:'Гц',bass:'Гц',rate:'Гц',depth:'мс',ms:'мс',trim:'дБ',mode:''};
- for(let j of t==='denoise'?[0,1]:t==='delay'?[0,1,3,2]:param[t].keys()){
+ let units={speed:'мс',input:'дБ',output:'дБ',low:'Гц',cut:'Гц',ref:'Гц',pre:'мс',time:'с',tone:'Гц',bass:'Гц',rate:'Гц',depth:'мс',ms:'мс',trim:'дБ',mode:''};
+ for(let j of eq?[]:t==='denoise'?[0,1]:t==='delay'?[0,1,3,2]:param[t].keys()){
   let [name,reset,lo=0,hi=100,key,step=1]=param[t][j];
   let obj=key?f:(f.values??=[]),p=key||j;obj[p]??=reset;
-  let unit=units[key]??({'Выход':'дБ','Порог':'дБ','Частота':'Гц','Скорость':'Гц','Питч':'пт','Форманта':'пт'}[name]||'%');
-  displays[p]=dial(knobs,name.split(',')[0],obj,p,lo,hi,step,reset,unit,'',plot)
+  let unit=units[key]??({'Атака':'мс','Спад':'мс','Вход':'дБ','Потолок':'дБ','Ratio':':1','Выход':'дБ','Порог':'дБ','Частота':'Гц','Скорость':'Гц','Питч':'пт','Форманта':'пт'}[name]||'%');
+  displays[p]=dial(knobs,name.split(',')[0],obj,p,lo,hi,step,reset,unit,'',()=>{plot();if(quickTarget?.f===f)quickTarget.sync()})
  }
+ w.updateDials=()=>{Object.values(displays).forEach(fn=>fn());plot()};
  function push(key,value){
-  remember();f[key]=value;displays[key]?.();plot();syncSound(true)
+  remember();f[key]=value;if(quickTarget?.f===f)quickTarget.sync();displays[key]?.();plot();syncSound(true)
  }
  function toggleFlag(r,label,key){
   let b=btn(r,label,()=>{push(key,!f[key]);b.classList.toggle('on',!!f[key])},f[key]?'on':'')
  }
  if(t==='denoise'){
   w.classList.add('denoiser');
-  let last=0;
-  w.scope=data=>{graph.values=playing&&f.on?data:null;plot()};
-  w.traceRequest=()=>{
-   if(!playing||!f.on||s.mixer[k].bypass){if(graph.values)w.scope(null);return}
-   if(performance.now()-last<45)return;last=performance.now();
-   streamPort?.postMessage({trace:{bus:k,slot:s.mixer[k].slots.indexOf(f)}})
-  };
+  analyzer(w,graph,k,f,plot);
   const modes=el('div',w.work,'','row'),ab=el('div',w.work,'','row');
   ['Natural','Balanced','Extreme'].forEach((label,i)=>btn(modes,label,()=>{
    remember();f.values[2]=i;w.compare();syncSound(true)
@@ -386,35 +422,7 @@ function openPlugin(k,f){
    [...ab.children].forEach((b,i)=>b.classList.toggle('on',i===+f.on))
   };w.compare()
  }else if(eq){
-  const readout=el('div',knobs,'','bandinfo'),qWrap=el('div',knobs,'','qWrap');
-  function select(i){
-   index=i;let [hz,db]=f.bands[i];readout.textContent='Полоса '+(i+1)+'   ·   '+Math.round(hz)+' Гц\n'+(db>0?'+':'')+(+db).toFixed(1)+' дБ';
-   if(qWrap.band!==i){
-    qWrap.replaceChildren();qWrap.band=i;
-    if(i===1||i===2)dial(qWrap,'Добротность',f.bands[i],2,.35,6,.01,1,'','',plot)
-    else qWrap.textContent=i?'Верхняя полка':'Нижняя полка'
-   }
-   plot()
-  }
-  select(1);
-  let last=0,id,reset=false;
-  graph.onpointerdown=e=>{
-   let r=graph.getBoundingClientRect(),dist=Infinity;
-   f.bands.forEach(([hz,db],i)=>{
-    let d=Math.hypot(r.left+r.width*Math.log10(hz/20)/3-e.clientX,r.top+r.height*(170-10*db)/340-e.clientY);
-    if(d<dist){dist=d;id=i}
-   });
-   if(dist>34)return;
-   graph.setPointerCapture(e.pointerId);remember();reset=last&&performance.now()-last<320&&id===index;
-   if(reset){f.bands[id]=newFx('eq').bands[id];qWrap.band=null;syncSound(true);last=0}else last=performance.now();
-   select(id)
-  };
-  graph.onpointermove=e=>{
-   if(reset||!graph.hasPointerCapture(e.pointerId))return;
-   let r=graph.getBoundingClientRect(),band=f.bands[index];last=0;
-   band[0]=clamp(Math.round(20*1000**((e.clientX-r.left)/r.width)),30,18000);
-   band[1]=clamp(Math.round(170-340*(e.clientY-r.top)/r.height)/10,-15,15);select(index);syncSound(true)
-  }
+  knobs.remove();eqEditor(w,graph,f,k,plot,i=>index=i);analyzer(w,graph,k,f,plot)
  }else if(t==='delay'){
   let r=el('div',w.work,'','row');
   for(let [label,v] of [['1/16',.25],['1/8',.5],['1/8.',.75],['1/4',1]])btn(r,label,()=>push('ms',clamp(Math.round(60000*v/s.bpm),10,1500)));
@@ -422,17 +430,35 @@ function openPlugin(k,f){
   let fx=btn(el('div',w.work,'','row'),'Только FX  ·  для посыла',()=>push('wet',100));
   fx.title='Установить 100% обработанного сигнала'
  }else if(t==='tune'){
+  const controls=el('div',w.work,'','row');toggleFlag(controls,'Low Latency','fast');
+  const range=el('select',controls,'','space');
+  ['Авто','Низкий голос','Высокий голос'].forEach((label,i)=>range.add(new Option(label,i)));range.value=f.range||0;
+  range.onchange=()=>push('range',+range.value);
   let r=el('div',w.work,'','row');
   if(s.keyMode&&s.keyRoot>=0)btn(r,'Из проекта',()=>{
    remember();f.root=s.keyRoot;f.scale=s.keyMode;
-   const boxes=r.querySelectorAll('select');boxes[0].value=f.root;boxes[1].value=f.scale;syncSound(true)
+   const boxes=r.querySelectorAll('select');boxes[0].value=f.root;boxes[1].value=f.scale;notes();syncSound(true)
   });
-  for(let [key,options] of [['root','C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')],['scale',['Хроматическая','Мажор','Минор','Гарм. минор','Мажорная пентатоника','Минорная пентатоника',...(f.scale===6?['Своя']:[])]]]){
-   let list=el('select',r,'','space');options.forEach((v,i)=>list.add(new Option(v,i)));list.value=f[key]||0;list.onchange=()=>push(key,+list.value)
+  for(let [key,options] of [['root','C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')],['scale',['Хроматическая','Мажор','Минор','Гарм. минор','Мажорная пентатоника','Минорная пентатоника','Свои ноты']]]){
+   let list=el('select',r,'','space');options.forEach((v,i)=>list.add(new Option(v,i)));list.value=f[key]||0;list.onchange=()=>{push(key,+list.value);notes()}
   }
+  const keyboard=el('div',w.work,'','noteKeys');
+  function notes(){
+   keyboard.replaceChildren();if(f.scale!==6)return;
+   'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ').forEach((label,i)=>{
+    const bit=1<<((i-(f.root||0)+12)%12),mask=f.custom||4095;
+    btn(keyboard,label,()=>{if(mask!==bit){push('custom',mask^bit);notes()}},mask&bit?'on':'')
+   })
+  }
+  notes()
  }else if(t==='stereo'){
   let r=el('div',w.work,'','row');
   for(let [name,key] of [['Моно НЧ','bassOn'],['L ⇄ R','flip'],['Ø L','invL'],['Ø R','invR']])toggleFlag(r,name,key);
+  toggleFlag(r,'Dual','dual');
+  const modeRow=el('div',w.work,'','row');
+  for(const [key,names] of [['law',['0 дБ','−3 дБ','−6 дБ']],['curve',['Линейная','Логарифм.','Синус']]]){
+   const list=el('select',modeRow,'','space');names.forEach((v,i)=>list.add(new Option(v,i)));list.value=f[key]||0;list.onchange=()=>push(key,+list.value)
+  }
   let modes=el('div',w.work,'','row');
   ['Stereo','Mid','Side'].forEach((v,i)=>btn(modes,v,()=>{push('listen',i);[...modes.children].forEach((b,j)=>b.classList.toggle('on',i===j))},i===(f.listen||0)?'on':''))
  }

@@ -1,10 +1,11 @@
 'use strict';
 function clipSettings(c,l){
- const d={...c,bus:route(l,c),pitch:c.pitch||0,pan:c.pan||0};
+ const targets=group.has(c)?selectedClips():[c];
+ const d={...c,bus:route(l,c),pitch:c.pitch||0,pan:c.pan||0},initial={...d};
  const win=el('dialog',document.body,'','clipSettings');
  win.setAttribute('aria-label','Настройки клипа');
  const top=el('div',win,'','row clipTop'),heading=el('div',top,'','space');
- el('h2',heading,'Настройки клипа');
+ el('h2',heading,targets.length>1?'Выбрано клипов · '+targets.length:'Настройки клипа');
  let title=el('small',heading,c.name+'  ·  '+clock(c.length));
  const pen=btn(top,'',()=>{
   let input=el('input',heading);input.type='text';input.value=d.name;input.maxLength=80;
@@ -81,9 +82,20 @@ function clipSettings(c,l){
  const apply=btn(bottom,'Применить',()=>{
   heading.querySelector('input')?.blur();
   if(!s.lanes.includes(l)||!l.clips.includes(c)){win.close();return}
-  remember();if(d.gain>c.gain)s.protect=true;
-  if(!d.stereoFade)delete c.stereoFade;
-  Object.assign(c,d);bus=c.bus;win.close();refresh()
+  const keys=['name','gain','pitch','pan','bus','attack','release'].filter(key=>d[key]!==initial[key]);
+  const delta=clamp(d.start-c.start,-Math.min(...targets.map(a=>a.start)),limit-Math.max(...targets.map(a=>a.start+a.length)));
+  const sweepChanged=!!c.stereoFade!==!!d.stereoFade;
+  remember();
+  for(const item of targets){
+   if(keys.includes('gain')&&d.gain>item.gain)s.protect=true;
+   for(const key of keys)item[key]=['attack','release'].includes(key)?Math.min(d[key],item.length):d[key];
+   if(sweepChanged){
+    if(d.stereoFade)item.stereoFade={offset:item.offset,length:item.length};
+    else delete item.stereoFade
+   }
+   item.start+=delta
+  }
+  bus=d.bus;win.close();refresh()
  },'primary');
  apply.insertAdjacentHTML('afterbegin','<svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 12l5 5 11-11" stroke="currentColor" fill="none" stroke-width="2.4" stroke-linecap="round"/></svg>');
  win.onclose=()=>win.remove();win.onclick=e=>{if(e.target===win){let r=win.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)win.close()}};

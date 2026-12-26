@@ -366,15 +366,16 @@ const Library=(()=>{
   navigator.storage?.estimate?.().then(v=>{usage.textContent='Данные сайта занимают '+size(v.usage)+' из '+size(v.quota)}).catch(()=>{});
   btn(box,'Сохранить',()=>{artist=field.value.trim();localStorage.slapArtist=artist;modal.close()},'primary')
  }
- function projectInfo(){
+ function projectInfo(done){
   let art=active.art,loading=false;
   const area=form('Сведения о проекте',s.name,'Название проекта',async name=>{
    if(loading)throw Error('Дождитесь загрузки обложки');
+   if(fields.get('year').value&&!/^\d{4}$/.test(fields.get('year').value))throw Error('Введите год из четырёх цифр');
    const cover=art?'art-'+await hash(await art.arrayBuffer())+'.'+art.type.slice(6).replace('jpeg','jpg'):'';
    s.name=name;s.tags={...s.tags,cover};for(const [k,v] of fields)s.tags[k]=v.value.trim();
    active.art=art;
    for(const state of [...undo,...redo])state.tags={...s.tags};
-   changed();refresh();await flush()
+   changed();refresh();await flush();if(typeof done==='function')modal.addEventListener('close',done,{once:true})
   });
   const fields=new Map();
   for(const [key,label] of [['title','Название песни'],['artist','Артист'],['feat','Приглашённый артист'],['album','Альбом'],['year','Год']]){
@@ -568,5 +569,6 @@ const Library=(()=>{
  setInterval(()=>{if(active&&!document.hidden&&!failed)backup(true).catch(()=>toast('Не удалось создать резервную копию'))},600000);
  visible(true);
  connect().then(reload).catch(()=>{db=null;render()});
- return {create,importProject,changed,get busy(){return busy}}
+ async function saveNow(){ensureIdle();await flush(true);toast('Проект сохранён в браузере')}
+ return {create,importProject,changed,saveNow,fileSave,projectInfo,get art(){return active?.art},get busy(){return busy}}
 })();

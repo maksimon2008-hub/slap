@@ -1,12 +1,13 @@
 'use strict';
 const $=id=>document.getElementById(id),view=$('view'),canvas=$('wave'),ctx=canvas.getContext('2d'),modal=$('modal'),box=modal.querySelector('section');
 const paths={
+ newFile:'M5 3h10l4 4v14H5z M14 3v6h5 M9 14h6m-3-3v6',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.01',
  import:'M12 2v13m-5-5 5 5 5-5M4 13v7h16v-7',count:'M21 14a9 9 0 1 0-18 0 9 9 0 1 0 18 0M12 14V9M9 2h6m-3 0v3m6 2 2-2',
  pen:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',mix:'M5 3v18M12 3v18M19 3v18M2 9h6m1 6h6m1-8h6',
  mic:'M8 6a4 4 0 1 1 8 0v6a4 4 0 0 1-8 0zM5 11a7 7 0 0 0 14 0m-7 7v4',
  select:'M8 4H4v4m0 8v4h4m8 0h4v-4m0-8V4h-4M12 4h.1M4 12h.1M12 20h.1M20 12h.1',power:'M12 2v9M6 5a9 9 0 1 0 12 0',
- add:'M12 5v14M5 12h14',folder:'M2 19V5h7l3 3h10v11z M3 12h18',save:'M4 3h13l4 4v14H4z M8 3v6h8V3M8 21v-8h9v8',export:'M12 3v13M7 11l5 5 5-5M4 16v5h16v-5',palette:'M12 2a10 10 0 1 0 0 20q4-1 1-5t4-3C25 15 23 2 12 2M8 8h1m4-2h1m3 4h1M6 13h1',
+ add:'M12 5v14M5 12h14',folder:'M2 19V5h7l3 3h10v11z M3 12h18',save:'M4 3h13l4 4v14H4z M8 3v6h8V3M8 21v-8h9v8',export:'M12 16V3M7 8l5-5 5 5M4 14v7h16v-7',palette:'M12 2a10 10 0 1 0 0 20q4-1 1-5t4-3C25 15 23 2 12 2M8 8h1m4-2h1m3 4h1M6 13h1',
  undo:'M9 5l-6 6 6 6M3 11h11q7 0 7 8',redo:'M15 5l6 6-6 6m6-6H10q-7 0-7 8',audio:'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',split:'M12 2v20M8 7H3v10h5m8 0h5V7h-5',copy:'M9 9h12v12H9zM5 15H3V3h12v2',edit:'M3 3v18M12 3v18M21 3v18M1 8h4m5 7h4m5-6h4',delete:'M3 6h18M6 6l1 15h10l1-15M10 3h4',snap:'M4 4v10a8 8 0 0 0 16 0V4h-5v10a3 3 0 0 1-6 0V4zM4 9h5m6 0h5',range:'M7 4H4v16h3m10 0h3V4h-3M8 12h8',home:'M5 5v14M19 5L8 12l11 7z',end:'M19 5v14M5 5l11 7-11 7z',play:'M6 3l14 9-14 9z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',stop:'M5 5h14v14H5z',rec:'M12 4a8 8 0 1 0 .1 0z',metro:'M3 21L10 3h4l7 18zM12 17l8-12M6 17h12'};
 function icon(el,key){let label=el.textContent;el.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="'+(['rec','play','stop','pause'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';el.append(label)}
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
@@ -45,7 +46,7 @@ function demo(){
  s.name='После дождя';s.lanes=[];s.bpm=108;
  let beat=60/s.bpm,seed=8;
  ['Ударные','Бас','Клавиши','Мелодия','Вокал'].forEach((name,k)=>{
-  let l=lane(name,k>=3);s.lanes.push(l);if(k===4)return;
+  let l=lane(name,k>=3);s.lanes.push(l);if(k===4)return;l.inputBus=k+1;
   for(let j=0;j<4;j++){
    let start=Math.round(j*8*beat*SR),x=new Float32Array(Math.round((j+1)*8*beat*SR)-start);
    for(let i=0;i<x.length;i++){
@@ -86,16 +87,6 @@ async function openSession(f){
  await Library.importProject(await job({job:'open',bytes:await readAudioBytes(f)}))
 }
 $('session').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFiles([f],true)};
-$('export').onclick=()=>{
- dialog('Экспорт аудио');let kind=el('select',box);
- for(let rate of [0,128,192,256,320])kind.add(new Option(rate?'MP3 · '+rate+' кбит/с':'WAV · 48 кГц / 16 бит',rate));
- let run=(a,b)=>async()=>{
-  if(recorder||pending)return;stop();dialog('Экспорт');let msg=el('p',box,'Подготовка…'),name=s.name,rate=+kind.value;
-  try{let blob=await job({job:'export',song:s,start:a,end:b,rate},p=>msg.textContent=p+'%');if(msg.isConnected){modal.close();download(blob,name+(rate?'.mp3':'.wav'))}}catch(e){msg.textContent=e.message}
- };
- if(range)btn(box,'Выделение · '+clock(range[1]-range[0]),run(...range),'primary');
- btn(box,'Весь проект · '+clock(renderEnd(s)),run(0,renderEnd(s)))
-};
 const picker=$('music');
 if(appleMobile)picker.removeAttribute('accept');
 $('import').onclick=()=>picker.click();
@@ -142,7 +133,7 @@ function insertAudio(data,name,at,voice,target,dropLayer,offset=0){
  if(!s.lanes.includes(l)&&s.lanes.length>=512||at+frames>limit)throw Error('Превышен размер проекта');
  let layer=dropLayer??freeLayer(l,at,at+frames);
  remember();if(!s.lanes.includes(l))s.lanes.push(l);
- let c=place(l,data,name,at,l.voice?2:1);c.offset=offset;c.length=frames;
+ let c=place(l,data,name,at,laneBus(l));c.offset=offset;c.length=frames;
  c.cross=!voice;c.layer=layer;c.sourceType=voice?'recording':'import';if(voice)s.armed=s.lanes.indexOf(l);
  refresh();let part=rows.find(r=>r.l===l).parts.find(p=>p.id===layer);view.scrollTop=Math.max(0,part.y+part.h-H+12)
 }
@@ -151,6 +142,10 @@ async function importFiles(batch,project=false,target=null,at=head,layer){
  if(!batch.length)return;
  if(importing)return toast('Дождитесь окончания импорта');
  if(recorder||pending)return toast('Сначала завершите запись');
+ if(batch.some(f=>/\.slapfx$/i.test(f.name))){
+  if(!$('library').hidden||batch.length!==1)return toast('Откройте проект и перетащите один файл .slapfx на канал');
+  return loadChannelFile(bus,batch[0])
+ }
  const session=project||batch.some(f=>/\.slap$/i.test(f.name));
  if(session&&batch.length!==1)return toast('Откройте проект .slap отдельно от аудиофайлов');
  if(Library.busy)return;
@@ -221,6 +216,8 @@ window.addEventListener('drop',e=>{
  const list=Array.from(e.dataTransfer.files);
  if(!list.length)return;
  if(document.querySelector('dialog[open]'))return toast('Закройте окно настроек перед импортом');
+ const ch=e.target.closest?.('.channel');
+ if(ch&&list.length===1&&/\.slapfx$/i.test(list[0].name))bus=[...ch.parentNode.children].indexOf(ch);
  const p=dropLocation(e);importFiles(list,false,p?.l,p?.f??head,p?.part.id)
 });
 function addLane(voice){
@@ -243,7 +240,13 @@ const owner=()=>s.lanes.find(l=>l.clips.includes(selected));
 function editClip(action){
  return ()=>{let l=owner();if(!l)return toast('Выберите клип на дорожке');action(selected,l)}
 }
-$('clip').onclick=editClip(clipSettings);
+function selectedClips(){
+ return group.size?[...group].filter(c=>c.file):selected?[selected]:[]
+}
+$('clip').onclick=()=>{
+ const c=selectedClips()[0],l=c&&s.lanes.find(l=>l.clips.includes(c));
+ if(l)clipSettings(c,l)
+};
 $('split').onclick=editClip((c,l)=>{
  let n=head-c.start;if(n<480||n>c.length-480)return toast('Поставьте курсор внутри клипа');
  remember();let d={...c,id:uid(),start:head,length:c.length-n,offset:c.offset+n,attack:0,release:Math.min(c.release,c.length-n)};
@@ -321,17 +324,21 @@ $('copy').onclick=()=>{
  if(!selected||recorder||pending)return;
  const c=selected,l=owner();if(!l)return;
  dialog('Создать дубль');
- btn(box,'Вниз на новую дорожку',()=>{
-  if(s.lanes.length>=512)return;
-  remember();selected={...structuredClone(c),id:uid(),layer:0,cross:true};
-  let i=s.lanes.indexOf(l)+1,track=lane(l.name.slice(0,80)+' · дубль',l.voice);
-  s.lanes.splice(i,0,track);if(s.armed>=i)s.armed++;
-  track.clips.push(selected);modal.close();refresh();locateCopy(c.start)
+ btn(box,'Вниз на той же дорожке',()=>{
+  const below=(c.layer||0)+1;
+  remember();
+  for(const item of l.clips)if((item.layer||0)>=below)item.layer++;
+  selected={...structuredClone(c),id:uid(),layer:below,cross:true};
+  l.clips.push(selected);modal.close();refresh();locateCopy(c.start);
+  const part=rows.find(r=>r.l===l).parts.find(p=>p.id===below);
+  if(part.y+part.h>view.scrollTop+H)view.scrollTop=part.y+part.h-H
  });
  btn(box,'Вперёд на той же дорожке',()=>{modal.close();editSelection(true)})
 };
 $('help').onclick=()=>{
- dialog('SLAP Web 2.2.0');
+ dialog('SLAP Web 2.3.0');
+ btn(box,'Горячие клавиши   ·   F1',shortcuts,'on');
+ el('div',box,'Удерживайте номер канала или нажмите правую кнопку мыши для загрузки MAIN, выбора цвета и обмена файлами .slapfx. Нажмите на имя дорожки, чтобы привязать канал для записи.');
  for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','Перетаскивайте мышью или удерживайте клип пальцем. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
 };
 let clipBoard=null;
@@ -386,30 +393,7 @@ function pasteItems(){
  $('select').classList.toggle('on',plans.length>1);
  refresh();locateCopy(start)
 }
-window.onkeydown=e=>{
- if(!$('library').hidden||Library.busy)return;
- if(document.querySelector('dialog[open]')||e.repeat||e.target.matches('input,select'))return;
- if((e.ctrlKey||e.metaKey)&&['KeyC','KeyV'].includes(e.code)){
-  e.preventDefault();if(e.code==='KeyC')copyItems();else pasteItems();return
- }
- if(e.code==='Escape'&&on('select')){$('select').click();return}
- let id=e.ctrlKey||e.metaKey?{KeyS:'save',KeyO:'open',KeyZ:e.shiftKey?'redo':'undo',KeyY:'redo',KeyD:'copy'}[e.code]:
- {Space:'play',Escape:'stop',KeyR:'rec',KeyM:'mix',Delete:'del',KeyX:'split',Home:'home',End:'end'}[e.code];
- if(id){e.preventDefault();$(id).click()}
-};
 $('mix').onclick=()=>mixWindow?mixWindow.close():openMixer();
-$('input').onclick=()=>{
- dialog('Настройки записи');inputControls(box);
- s.lanes.forEach((l,i)=>{if(l.voice)btn(box,l.name,()=>{remember();s.armed=i;modal.close();refresh()},i===s.armed?'on':'')});
- btn(box,'＋ Новая вокальная дорожка',()=>addLane(true))
-};
-$('vocal').onclick=()=>{
- dialog('Вокал');
- for(let [key,name] of [['focus','Фокус вокала'],['compressor','Компрессия вокала'],['protect','Защита от перегрузки']]){
-  let b=btn(box,name,()=>{remember();s[key]=!s[key];b.classList.toggle('on',s[key]);syncSound()},s[key]?'on':'')
- }
- btn(box,'Микрофон и дорожка',()=>$('input').click())
-};
 function splitCurve(a,n){
  let x=n/a.length,pts=a.points,i=pts.findIndex(p=>p[0]>=x);
  let y=wet({automation:a},a.start+n),left=structuredClone(pts.slice(0,i)),right=structuredClone(pts.slice(i)),p=left.at(-1);

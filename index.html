@@ -7,32 +7,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SLAP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#111b18"><meta name="description" content="SLAP Web 2.2.0 — запись вокала, монтаж, микшер и 14 эффектов. Открывайте проекты .slap с Android и экспортируйте музыку в WAV и MP3."><title>SLAP Web 2.2.0 · Студия</title>
+<meta name="theme-color" content="#111b18"><meta name="description" content="SLAP Web 2.3.0 — запись вокала, монтаж, микшер и 16 эффектов. Открывайте проекты .slap с Android и экспортируйте музыку в WAV и MP3."><title>SLAP Web 2.3.0 · Студия</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111b18' rx='8'/%3E%3Cpath d='M6 17l2-6m2 10 5-15m0 20 6-20m-1 16 5-14m0 11 2-6' stroke='%23b2f781' stroke-width='2.5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="library.css"></head><body>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="library.css"><link rel="stylesheet" href="desktop.css"></head><body>
 <div id="library" role="region" aria-label="Библиотека проектов"></div>
 <header>
 <div class="row identity">
 <button class="logo plain" id="projects" title="Проекты SLAP"><svg width="29" height="27" viewBox="0 0 42 32"><path d="M4 20l4-12m3 17 7-22m-1 26 8-26m-1 22 7-21m0 17 5-15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>SLAP</button>
 <button id="project" class="plain" title="Название проекта"></button>
 </div>
+<button id="master" aria-label="Мастер" title="Открыть мастер в микшере"><b>MASTER</b><span><i id="peak0"></i><i id="peak1"></i></span></button>
 <div class="row tools">
-<button id="new" data-icon="add" title="Новый проект"></button><button id="open" data-icon="folder" title="Открыть файл .slap">.slap</button>
-<div class="importPicker"><button id="import" class="on" data-icon="import" type="button" tabindex="-1">Импорт</button><input id="music" type="file" aria-label="Импорт аудио" title="Импорт аудио или проекта .slap" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm,.mp4,.slap" multiple></div><button id="add" data-icon="add">Дорожка</button>
+<button id="new" data-icon="newFile" title="Новый проект"></button><button id="open" data-icon="folder" title="Открыть файл .slap">.slap</button>
+<button id="add" data-icon="add" title="Добавить дорожку">Дорожка</button>
 <button id="tempo"></button><button id="metro" data-icon="metro" title="Метроном"></button><button id="count" data-icon="count" title="Отсчёт перед записью · 3 секунды"></button><button id="snap" class="on" data-icon="snap" title="Магнит"></button>
 </div>
 <div class="row actions">
 <button id="save" class="plain" data-icon="save" title="Сохранить .slap"></button>
-<button id="export" data-icon="export" class="plain">Экспорт</button>
-<button id="help" class="plain" data-icon="help" title="Подсказки"></button>
+<div class="importPicker"><button id="import" class="on" data-icon="import" type="button" tabindex="-1">Импорт</button><input id="music" type="file" aria-label="Импорт аудио" title="Импорт аудио или проекта .slap" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm,.mp4,.slap" multiple></div><button id="export" data-icon="export" class="plain">Экспорт</button>
+<button id="keys" class="plain" title="Горячие клавиши" aria-label="Горячие клавиши"></button><button id="help" class="plain" data-icon="help" title="Подсказки"></button>
 <button id="theme" class="plain" data-icon="palette" title="Оформление"></button>
 </div>
 </header>
 <nav>
 <button class="plain" id="undo" data-icon="undo" title="Отменить"></button><button class="plain" id="redo" data-icon="redo" title="Повторить"></button><i></i>
-<button id="mix" data-icon="mix">Микшер</button><button id="vocal" data-icon="mic">Вокал</button><button id="select" data-icon="select">Выделение</button><button id="range">Диапазон</button>
-<button id="split" class="plain" data-icon="split">Разделить</button><button id="copy" class="plain" data-icon="copy">Дубль</button><button id="clip" class="plain" data-icon="pen">Клип</button><button id="del" class="plain" data-icon="delete" title="Удалить клип"></button>
-<span class="space"></span><button id="zoomOut" class="plain" title="Уменьшить">−</button><button id="fit" class="plain" data-icon="audio">Весь проект</button><button id="zoomIn" class="plain" title="Увеличить">+</button>
+<button id="mix" data-icon="mix">Микшер</button><button id="vocal" data-icon="mic">Вокал</button><button id="split" class="plain" data-icon="split">Разделить</button><button id="copy" class="plain" data-icon="copy">Дубль</button><button id="del" class="plain" data-icon="delete" title="Удалить клип"></button><button id="select" data-icon="select">Выделение</button><button id="range">Диапазон</button><button id="clip" class="plain" data-icon="pen">Клип</button>
+<div id="quick" class="row"></div><span class="space"></span><button id="zoomOut" class="plain" title="Уменьшить">−</button><button id="fit" class="plain" data-icon="audio">Весь проект</button><button id="zoomIn" class="plain" title="Увеличить">+</button>
 </nav>
 <main><div id="view"><div id="board"><canvas id="wave" aria-label="Дорожки и шкала времени"></canvas></div></div><div id="needle"></div></main>
 <footer><div><output id="time">00:00.00</output><small id="status">48 кГц / 16 бит</small></div>
@@ -43,6 +43,6 @@
 <div id="windows"></div>
 <div id="toast" hidden></div><dialog id="modal"><div class="row"><h2></h2><span class="space"></span><button id="dismiss" title="Закрыть">×</button></div><section></section></dialog>
 <input hidden id="session" type="file" accept=".slap"><div id="dropAudio" hidden><strong>Отпустите для импорта</strong><span>Аудио на позицию курсора или проект .slap</span></div>
-<script src="denoise.js"></script><script src="audio.js"></script><script src="output.js"></script><script src="input.js"></script><script src="transport.js"></script><script src="timeline.js"></script><script src="rack.js"></script><script src="clip.js"></script><script src="studio.js"></script>
-<script src="library.js"></script>
+<script src="denoise.js"></script><script src="audio.js"></script><script src="output.js"></script><script src="input.js"></script><script src="transport.js"></script><script src="timeline.js"></script><script src="rack.js"></script><script src="clip.js"></script><script src="spectrum.js"></script><script src="channels.js"></script><script src="studio.js"></script>
+<script src="library.js"></script><script src="desktop.js"></script>
 </body></html>

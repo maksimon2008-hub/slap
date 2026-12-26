@@ -24,7 +24,8 @@ function layout(){
   if(drag?.items)for(let p of drag.oldRows[k].parts)if(!layers.has(p.id))layers.set(p.id,[]);
   if(take?.lane===l&&!layers.has(take.layer))layers.set(take.layer,[]);
   if(!layers.size)layers.set(0,[]);
-  let h=Math.max(118,Math.min(138,Math.floor((H-topY-2)/Math.min(5,s.lanes.length)))),height=Math.max(h,88*layers.size),step=height/layers.size;
+  let h=Math.max(118,Math.min(138,Math.floor((H-topY-2)/Math.min(5,s.lanes.length)))),pct=clamp(l.heightPct??100,0,200)/100;
+  const normal=Math.max(h,88*layers.size),height=pct<=1?86+(normal-86)*pct:normal*pct,step=height/layers.size;
 
   let parts=[...layers.keys()].sort((a,b)=>a-b).map((id,i)=>({id,y:y+i*step,h:step,clips:layers.get(id).sort((a,b)=>a.start-b.start)}));
   rows.push({k,l,y,h:height,parts});y+=height
@@ -92,12 +93,19 @@ function paint(){
  for(let row of rows){
   const y=row.y-sy,{l,k,h}=row;
   if(y+h<=topY||y>=H)continue;
-  let color=l?(l.voice?voice:beat):colors.fg===presets.Breeze[3]?ac:tints[row.fx.type];
+  let color=l?(isRGB(l.rgb)?asColor(l.rgb):l.voice?voice:beat):colors.fg===presets.Breeze[3]?ac:tints[row.fx.type];
   ctx.save();ctx.beginPath();ctx.rect(left,y,W-left,h);ctx.clip();
   if(l){
    for(let part of row.parts){
     let py=part.y-sy,height=part.h-11;
     if(py+part.h<=topY||py>H)continue;
+    if(part.h<28){
+     for(const c of part.clips){
+      const x=atX(c.start),w=Math.max(2,c.length*zoom/SR);
+      if(x+w>left&&x<W)rect(x,py,w,Math.max(.5,part.h-1),color+(group.has(c)||c===selected?'ff':'88'),1)
+     }
+     continue
+    }
     ctx.globalAlpha=l.mute||anySolo&&!l.solo?.44:1;
     let prev=null;
     for(let c of part.clips){
@@ -108,11 +116,11 @@ function paint(){
      ctx.lineWidth=chosen?2:1;ctx.strokeStyle=color+(chosen?'ff':'77');ctx.stroke();
      const x0=Math.max(left,x),x1=Math.min(end,W);
      ctx.save();ctx.beginPath();ctx.rect(x0,py+6,x1-x0,height-2);ctx.clip();
-     text(pad(route(l,c))+'  ·  '+c.name,x0+11,py+24,color,12);
+     if(height>=40)text(pad(route(l,c))+'  ·  '+c.name,x0+11,py+24,color,12);
      let a=files.get(c.file),stride=Math.max(1.35,Math.ceil(SR/zoom)/SR*zoom),dx=SR/zoom*stride;
      let level=0,factor=64;
      while(level+1<a.levels.length&&factor*4<=dx){factor*=4;level++}
-     let peaks=a.levels[level],mid=py+5+(height+19)/2,amp=(height-30)*.49;
+     let peaks=a.levels[level],mid=py+5+(height+(height<40?0:19))/2,amp=(height-(height<40?4:30))*.49;
      ctx.fillStyle=color;
      for(let id=Math.floor((x0-x)/stride);id*stride+x<x1;id++){
       let offset=id*dx,lo=(c.offset+offset)/factor,hi=Math.min(peaks.length,Math.ceil(lo+dx/factor)),v=0;
@@ -172,13 +180,16 @@ function paint(){
   rect(0,y,left,h,panel);rect(0,y+h-1,W,1,fg+'17');
   if(l){
    if(s.armed===k&&l.voice){rect(0,y,left,h,color+'18');rect(0,y,3,h,color)}
-   text(l.name,13,y+29,fg,15,left-25,650);
+   text(l.name,13,y+19,fg,14,left-45,650);
+   for(const dy of [15,19,23])rect(left-25,y+dy,13,1.5,sub,1);
+   const input=laneBus(l);text(pad(input)+' · '+channelName(input),13,y+34,sub,10,left-23,500);
+   if(isRGB(l.rgb))rect(0,y,3,h,color);
    ['mute','solo'].forEach((m,i)=>{
     rect(13+i*42,y+42,36,36,l[m]?ac:key,10);text(i?'S':'M',25+i*42,y+65,l[m]?colors.on:sub,13)
    });
    if(left>135)text(Math.round(l.volume*100)+'%',left-48,y+65,color,12,43);
-   rect(14,y+102,left-30,4,key,2);let z=clamp(l.volume/2,0,1)*(left-30);
-   rect(14,y+102,z,4,color,2);dot(14+z,y+104,6,color)
+   if(h>=114){rect(14,y+102,left-30,4,key,2);let z=clamp(l.volume/2,0,1)*(left-30);
+   rect(14,y+102,z,4,color,2);dot(14+z,y+104,6,color)}
   }else{
    let {env:a,j,fx}=row;
    text(pad(k)+'   /   FX '+pad(j+1),12,y+23,color,12);text(titles[fx.type],12,y+44,fg,14,left-21);
@@ -218,7 +229,7 @@ function actions(){
  for(let id of ['del','copy'])$(id).disabled=!chosen&&!group.size;
  $('del').title=group.size?'Удалить выделенное · '+group.size:'Удалить клип';
  $('copy').title=group.size?'Дублировать вперёд · '+group.size:'Дубль';
- $('clip').disabled=!selected;let label=on('select')?'Выбрано · '+group.size:'Выделение';
+ $('clip').disabled=!selected&&!selectedClips().length;let label=on('select')?'Выбрано · '+group.size:'Выделение';
  if($('select').textContent!==label){$('select').textContent=label;icon($('select'),'select')}
  let laneName=voiceLane()?.name||'Вокал';
  if($('armed').textContent!==laneName)$('armed').textContent=laneName
@@ -289,8 +300,9 @@ function bindTimeline(){
   let ry=v-r?.y;
   if(x<left){
    if(l){
+    if(ry<36&&x>=left-35){d.resize=l;d.pct=l.heightPct??100;return}
     if(ry>=37&&ry<=83&&x<=94){let m=x<53?'mute':'solo';remember();l[m]=!l[m];refresh();drag=null}
-    else if(ry>=86&&ry<120){d.gain=l;remember();l.volume=clamp((x-14)/(left-30)*2,0,2);draw();syncSound()}
+    else if(r.h>=114&&ry>=86&&ry<120){d.gain=l;remember();l.volume=clamp((x-14)/(left-30)*2,0,2);draw();syncSound()}
     else d.header=l
    }else if(a){
     if(ry>78&&ry<117){remember();a.smooth=!a.smooth;refresh()}
@@ -344,6 +356,13 @@ function bindTimeline(){
    }return
   }
   if(d.id!==e.pointerId)return;
+  if(d.resize){
+   const delta=y-d.y;
+   if(!d.moved&&Math.abs(delta)<4)return;
+   if(!d.moved){remember();d.moved=d.saved=true}
+   d.resize.heightPct=clamp(Math.round(d.pct+delta/1.3),0,200);
+   layout();draw();return
+  }
   if(d.range){let t=snap(f);if(t!==d.f)range=[Math.min(t,d.f),Math.max(t,d.f)];draw();return}
   if(d.seek)return seek(f);
   if(d.gain){d.gain.volume=clamp((x-14)/(left-30)*2,0,2);syncSound();draw();return}
@@ -384,8 +403,16 @@ function bindTimeline(){
    if(d.initial)group=d.initial;actions();draw();return
   }
   if(!d.moved){
-   if(d.initial){if(!d.hit)group.clear();else if(group.has(d.hit))group.delete(d.hit);else group.add(d.hit)}
-   else if(d.header){s.armed=d.row.k;edit('Название дорожки',d.header,'name')}
+   if(d.resize){remember();d.resize.heightPct=d.pct?0:100;refresh();return}
+   if(d.initial){
+    if(d.hit?.file&&lastTap?.item===d.hit&&performance.now()-lastTap.time<380&&lastTap.initial?.has(d.hit)){
+     group=lastTap.initial;lastTap=null;clipSettings(d.hit,d.row.l)
+    }else{
+     lastTap=d.hit?{item:d.hit,time:performance.now(),initial:d.initial}:null;
+     if(!d.hit)group.clear();else if(group.has(d.hit))group.delete(d.hit);else group.add(d.hit)
+    }
+   }
+   else if(d.header)laneMenu(d.header)
    else if(d.dot&&point<0){
     let pts=d.a.points,t=(d.f-d.a.start)/d.a.length;
     if(pts.length<4096&&t>0&&t<1&&!pts.some(z=>Math.abs(z[0]-t)<1e-5)){
@@ -399,13 +426,21 @@ function bindTimeline(){
    }
   }
   if(d.range){if(!range||d.f===snap(pointer(e).f))range=null;else seek(range[0])}
-  if(e.pointerType==='touch'){
+  if(e.pointerType==='touch'&&!on('select')){
    let item=!on('select')&&!d.moved&&d.y>topY&&d.x>left&&(d.items?.has(selected)||d.c===selected)&&selected;
    if(item&&lastTap?.item===item&&performance.now()-lastTap.time<380&&Math.hypot(d.x-lastTap.x,d.y-lastTap.y)<32){
     lastTap=null;$('clip').click()
    }else lastTap=item?{item,time:performance.now(),x:d.x,y:d.y}:null
   }
   if(d.saved||d.range||d.dot||d.gain)refresh();else{actions();draw()}
+ };
+ canvas.oncontextmenu=e=>{
+  const p=pointer(e);
+  if(p.y<topY||!p.row?.l)return;
+  e.preventDefault();
+  if(p.x<left)return laneMenu(p.row.l);
+  const c=p.part?.clips.find(c=>p.f>=c.start&&p.f<c.start+c.length);
+  if(c){if(!group.has(c)){group.clear();selectItem(c)}clipSettings(c,p.row.l)}
  };
  canvas.ondblclick=e=>{if(!document.querySelector('dialog[open]')&&!on('select')&&selected&&pointer(e).x>left&&pointer(e).y>topY)$('clip').click()};
  view.onwheel=e=>{
