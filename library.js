@@ -143,24 +143,23 @@ const Library=(()=>{
  async function show(){
   return exclusive(async()=>{await leave();visible(true);await reload()})
  }
- async function enter(c,data,fresh=false,sample=false){
+ async function enter(c,data,fresh=false){
   persist();visible(false);refs=new WeakMap();
   for(const r of c.refs||[])refs.set(data.files.get(r.name),r);
   data.s.opened=Date.now();data.s.id=c.id;
   change(data);
-  if(sample){demo();fit();refresh()}
   if(!fresh&&Number.isFinite(s.zoom)){
    zoom=clamp(s.zoom,.08,1500);layout();view.scrollLeft=c.x||0;view.scrollTop=c.y||0;draw()
   }
   active=c;lastWork=Date.now();dirty=fresh;failed=false;revision++;
   await flush(true).catch(()=>{})
  }
- function create(name='Новый проект',sample=false){
+ function create(name='Новый проект'){
   return exclusive(async()=>{
    await leave();
    const song=blank();song.name=name;
    if(artist)song.tags={title:'',artist,feat:'',album:'',year:'',cover:''};
-   await enter({id:song.id,folder,created:song.created,changed:Date.now()},{s:song,files:new Map()},true,sample)
+   await enter({id:song.id,folder,created:song.created,changed:Date.now()},{s:song,files:new Map()},true)
   })
  }
  async function importProject(data){
@@ -507,7 +506,8 @@ const Library=(()=>{
   const scroll=$('libGrid')?.scrollTop||0;
   clearGrid();home.replaceChildren();
   const top=el('div',home,'','libTop row'),logo=el('div',top,'','libBrand space');
-  logo.innerHTML='<svg width="48" height="44" viewBox="19 24 70 60"><path fill="none" stroke="var(--ac)" stroke-width="6.7" stroke-linecap="round" d="M25 59L29 49M36 70L47 38M48 78L64 30M62 70L73 38M79 59L83 49"/></svg>SLAP';
+  const mark=$('projects').querySelector('svg').cloneNode(true);
+  mark.setAttribute('width',48);mark.setAttribute('height',44);logo.append(mark,'SLAP');
   action(top,'import','Открыть проект .slap',()=>$('session').click(),'on libImport','.slap');
   action(top,'help','Подсказки',()=>$('help').click(),'plain');
   action(top,'settings','Общие настройки',settings,'plain');
@@ -540,7 +540,7 @@ const Library=(()=>{
    el('div',empty,dir?'Создайте проект или переместите его сюда через меню ⋮.':'Создайте проект или перетащите сюда файл .slap');
    const buttons=el('div',empty,'','row');
    action(buttons,'add','Новый проект',newProject,'primary','Новый проект');
-   if(!dir)btn(buttons,'Открыть демо',()=>create('После дождя',true));
+   if(!dir)action(buttons,'folder','Открыть файл .slap',()=>$('session').click(),'','Открыть .slap');
   }
   grid.scrollTop=scroll
  }

@@ -32,11 +32,32 @@ function layout(){
  });
  for(let a of automationRows()){rows.push({...a,y,h:168});y+=168;endFrame=Math.max(endFrame,a.env.start+a.env.length)}
  endFrame=Math.min(limit,endFrame+60*SR);
- zoom=clamp(zoom,Math.max(.08,(W-left)*SR/endFrame),1500);
- $('board').style.width=Math.max(W,left+zoom*endFrame/SR)+'px';$('board').style.height=Math.max(H,y+60)+'px'
+ boardWidth();$('board').style.height=Math.max(H,y+60)+'px'
 }
-function fit(){layout();zoom=clamp((W-left-22)*SR/Math.max(duration(s),8*SR),.08,1500);view.scrollLeft=0;layout();draw()}
-function scaleBy(a,x=(W+left)/2){let t=frame(x);zoom*=a;layout();view.scrollLeft=t*zoom/SR-x+left;draw()}
+function boardWidth(){
+ zoom=clamp(zoom,Math.max(.08,(W-left)*SR/endFrame),1500);
+ $('board').style.width=Math.max(W,Math.ceil(left+zoom*endFrame/SR))+'px'
+}
+let wheelZoom=null,lastScrollX=-1,lastScrollY=-1;
+function fit(){
+ wheelZoom=null;layout();zoom=(W-left-22)*SR/Math.max(duration(s),8*SR);
+ boardWidth();view.scrollLeft=0;draw()
+}
+// Collect trackpad deltas before moving the viewport. One paint sees one scale
+// and its matching scroll position, including at the limits of the timeline.
+function scaleBy(a,x=(W+left)/2){
+ const current=wheelZoom?.zoom??zoom,scroll=wheelZoom?.scroll??view.scrollLeft;
+ const pivot=clamp(x-left,0,W-left);
+ const next=clamp(current*a,Math.max(.08,(W-left)*SR/endFrame),1500);
+ if(next===current)return;
+ const target=(scroll+pivot)*next/current-pivot;
+ wheelZoom={zoom:next,scroll:clamp(target,0,Math.max(0,left+next*endFrame/SR-W))};
+ draw()
+}
+function flushZoom(){
+ if(!wheelZoom)return;
+ zoom=wheelZoom.zoom;boardWidth();view.scrollLeft=wheelZoom.scroll;wheelZoom=null
+}
 function needle(){
  let f=head;
  if(playing&&lastReport)f+=Math.min(1024,(performance.now()-lastReport)*SR/1000);
@@ -72,6 +93,7 @@ let colors={};
 function draw(){if(paintQueued)return;paintQueued=true;requestAnimationFrame(()=>{paintQueued=false;paint()})}
 function paint(){
  if(!W||!H)return;
+ flushZoom();lastScrollX=view.scrollLeft;lastScrollY=view.scrollTop;
  const {bg,panel,ac,voice,beat,fg,sub,key}=colors,sy=view.scrollTop;
  function rect(x,y,w,h,color,r=0){ctx.fillStyle=color;if(r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}else ctx.fillRect(x,y,w,h)}
  function line(x,y,r,b,color,width=1){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(r,b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
@@ -117,17 +139,28 @@ function paint(){
      const x0=Math.max(left,x),x1=Math.min(end,W);
      ctx.save();ctx.beginPath();ctx.rect(x0,py+6,x1-x0,height-2);ctx.clip();
      if(height>=40)text(pad(route(l,c))+'  ·  '+c.name,x0+11,py+24,color,12);
-     let a=files.get(c.file),stride=Math.max(1.35,Math.ceil(SR/zoom)/SR*zoom),dx=SR/zoom*stride;
+     const a=files.get(c.file),dx=SR/zoom,frac=Math.round(x)-x;
      let level=0,factor=64;
-     while(level+1<a.levels.length&&factor*4<=dx){factor*=4;level++}
-     let peaks=a.levels[level],mid=py+5+(height+(height<40?0:19))/2,amp=(height-(height<40?4:30))*.49;
+     while(level+1<a.levels.length&&factor*8<=dx){factor*=4;level++}
+     const peaks=a.levels[level],mid=py+5+(height+(height<40?0:19))/2,amp=(height-(height<40?4:30))*.49;
+     const pcm=a.pcm,channels=a.ch;
      ctx.fillStyle=color;
-     for(let id=Math.floor((x0-x)/stride);id*stride+x<x1;id++){
-      let offset=id*dx,lo=(c.offset+offset)/factor,hi=Math.min(peaks.length,Math.ceil(lo+dx/factor)),v=0;
-      for(let j=Math.floor(lo);j<hi;j++)v=Math.max(v,peaks[j]);
-      let env=Math.min(1,c.attack?offset/c.attack:1,c.release?(c.length-offset)/c.release:1);
-      let ah=Math.max(.65,amp*Math.sqrt(clamp(v*c.gain*env,0,1)));
-      ctx.fillRect(x+id*stride,mid-ah,stride+.2,ah*2)
+     // Keep the amplitude envelope aligned to the clip. Fill whole columns
+     // without partially overlapping translucent edges between adjacent bars.
+     for(let px=Math.floor(x0);px<x1;px++){
+      const offset=Math.max(0,(px-x-frac)*dx),start=c.offset+offset,stop=Math.min(c.offset+c.length,start+dx);
+      let v=0;
+      if(dx<128){
+       const end=Math.min(pcm.length,Math.ceil(stop)*channels);
+       for(let j=Math.floor(start)*channels;j<end;j++)v=Math.max(v,Math.abs(pcm[j]));
+       v/=32768
+      }else{
+       const end=Math.min(peaks.length,Math.ceil(stop/factor));
+       for(let j=Math.floor(start/factor);j<end;j++)v=Math.max(v,peaks[j])
+      }
+      const env=Math.min(1,c.attack?offset/c.attack:1,c.release?(c.length-offset)/c.release:1);
+      const ah=Math.max(.65,amp*Math.sqrt(clamp(v*c.gain*env,0,1)));
+      ctx.fillRect(px,mid-ah,1,ah*2)
      }
      if(c.attack)line(x,py+height+5,x+c.attack*zoom/SR,py+5,color);
      if(c.release)line(end-c.release*zoom/SR,py+5,end,py+height+5,color);
@@ -203,6 +236,12 @@ function paint(){
  ctx.restore();rect(0,0,left,topY,panel);text('ДОРОЖКИ',14,28,sub,11);rect(left-1,0,1,H,fg+'1c');
  if(range){let x=Math.max(left,atX(range[0])),w=atX(range[1])-x;if(w>0){rect(x,0,w,H,ac+'18');rect(x,0,w,3,ac)}}
  if(drag?.box&&drag.moved){let r=drag.box;rect(r.x,r.y,r.w,r.h,ac+'22');ctx.strokeStyle=ac;ctx.strokeRect(r.x,r.y,r.w,r.h)}
+ if(drag?.fine&&drag.moved&&(drag.items||drag.trim)){
+  const delta=drag.applied||0,ms=delta*1000/SR;
+  const label='Alt  ×1/20    '+(ms>0?'+':'')+ms.toFixed(2)+' мс';
+  const x=clamp(drag.lastX-80,left,W-174);
+  rect(x,7,168,30,panel,9);text(label,x+10,27,ac,12,148)
+ }
  needle()
 }
 
@@ -221,7 +260,7 @@ function snap(f,skip=new Set(),length=0){
 function pointer(e){
  let r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,v=y+view.scrollTop;
  let row=rows.find(a=>v>=a.y&&v<a.y+a.h),part=row?.parts?.find(a=>v>=a.y&&v<a.y+a.h);
- return {x,y,v,row,part,f:frame(x)}
+ return {x,y,v,row,part,f:frame(x),alt:!!e.altKey}
 }
 function actions(){
  let chosen=!!(selected||autoSel);
@@ -253,14 +292,24 @@ function startMove(d,items){
  d.lo=Math.min(...d.starts.map(a=>a.t));d.hi=Math.max(...d.starts.map(a=>a.t+a.c.length));
  d.audio=d.starts.filter(a=>a.k>=0);d.oldRows=rows;d.oldLanes=s.lanes.map(l=>l.clips.slice())
 }
+// Rebase on the last applied offset when Alt changes during a drag.
+function dragFrames(d,p){
+ if(d.fine!==undefined&&p.alt!==d.fine){
+  d.originX=d.lastX;d.originFrames=d.applied||0
+ }
+ d.fine=p.alt;d.lastX=p.x;
+ return (d.originFrames||0)+(p.x-(d.originX??d.x))*SR/zoom/(p.alt?20:1)
+}
 function moveItems(d,p){
- let delta=(p.x-d.x)*SR/zoom,dy=0;
+ const delta=dragFrames(d,p);let dy=0;
  if(d.audio.length&&d.row?.l&&Math.abs(p.y-d.y)>22){
   let target=d.oldRows.find(r=>r.l&&p.v>=r.y&&p.v<r.y+r.h);
   if(target)dy=clamp(target.k-d.row.k,-Math.min(...d.audio.map(a=>a.k)),s.lanes.length-1-Math.max(...d.audio.map(a=>a.k)))
  }
  let vertical=dy||d.audio.length===1&&p.part&&Math.abs(p.y-d.y)>22&&p.part.id!==d.audio[0].layer;
- let dt=vertical&&Math.abs(p.x-d.x)<15?0:snap(d.lo+delta,d.items,d.hi-d.lo)-d.lo;
+ let dt=p.alt?Math.round(clamp(delta,-d.lo,limit-d.hi)):
+  vertical&&Math.abs(p.x-d.x)<15?0:snap(d.lo+delta,d.items,d.hi-d.lo)-d.lo;
+ d.applied=dt;
  if(d.lastDy!==dy){
   s.lanes.forEach((l,i)=>l.clips=dy?d.oldLanes[i].filter(c=>!d.items.has(c)):d.oldLanes[i].slice());
   if(dy)for(let a of d.audio)s.lanes[a.k+dy].clips.push(a.c);d.lastDy=dy
@@ -283,6 +332,7 @@ function bindTimeline(){
  canvas.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
  canvas.onpointerdown=e=>{
   if(e.button>1)return;
+  if(wheelZoom)paint();
   let p=pointer(e),{x,y,f,v,row:r,part}=p,l=r?.l,a=r?.env;
   canvas.setPointerCapture(e.pointerId);fingers.set(e.pointerId,p);
   if(fingers.size>1){
@@ -366,7 +416,7 @@ function bindTimeline(){
   if(d.range){let t=snap(f);if(t!==d.f)range=[Math.min(t,d.f),Math.max(t,d.f)];draw();return}
   if(d.seek)return seek(f);
   if(d.gain){d.gain.volume=clamp((x-14)/(left-30)*2,0,2);syncSound();draw();return}
-  if(!d.moved&&Math.hypot(x-d.x,y-d.y)<5)return;
+  if(!d.moved&&Math.hypot(x-d.x,y-d.y)<(p.alt&&(d.items||d.trim)?1:5))return;
   if(!d.moved){
    d.moved=true;
    if(e.pointerType==='touch'&&!on('select')&&!d.a&&performance.now()-d.t<285){d.items=d.trim=null}
@@ -379,9 +429,11 @@ function bindTimeline(){
   }
   if(d.items)return moveItems(d,p);
   if(d.trim){
-   const {c,trim:o}=d,delta=Math.round((x-d.x)*SR/zoom),end=o.start+o.length;
-   if(d.left){c.start=clamp(snap(o.start+delta,new Set([c])),Math.max(0,o.start-o.offset),end-Math.min(o.length,480));c.length=end-c.start;c.offset=o.offset+c.start-o.start}
-   else c.length=clamp(snap(end+delta,new Set([c]))-o.start,Math.min(o.length,480),Math.min(limit-o.start,files.get(c.file).n-o.offset));
+   const {c,trim:o}=d,delta=Math.round(dragFrames(d,p)),end=o.start+o.length;
+   const trimTo=f=>p.alt?f:snap(f,new Set([c]));
+   if(d.left){c.start=clamp(trimTo(o.start+delta),Math.max(0,o.start-o.offset),end-Math.min(o.length,480));c.length=end-c.start;c.offset=o.offset+c.start-o.start}
+   else c.length=clamp(trimTo(end+delta)-o.start,Math.min(o.length,480),Math.min(limit-o.start,files.get(c.file).n-o.offset));
+   d.applied=d.left?c.start-o.start:c.length-o.length;
    c.attack=Math.min(o.attack,c.length);c.release=Math.min(o.release,c.length);c.cross=true
   }else if(d.right)d.a.length=clamp(f-d.a.start,480,limit-d.a.start);
   else if(d.dot&&point>=0){
@@ -436,21 +488,29 @@ function bindTimeline(){
  };
  canvas.oncontextmenu=e=>{
   const p=pointer(e);
+  if(p.x<left){
+   e.preventDefault();trackMenu(p.y>=topY?p.row?.l:null);return
+  }
   if(p.y<topY||!p.row?.l)return;
   e.preventDefault();
-  if(p.x<left)return laneMenu(p.row.l);
   const c=p.part?.clips.find(c=>p.f>=c.start&&p.f<c.start+c.length);
   if(c){if(!group.has(c)){group.clear();selectItem(c)}clipSettings(c,p.row.l)}
  };
  canvas.ondblclick=e=>{if(!document.querySelector('dialog[open]')&&!on('select')&&selected&&pointer(e).x>left&&pointer(e).y>topY)$('clip').click()};
- view.onwheel=e=>{
+ view.addEventListener('wheel',e=>{
   suspendFollow=performance.now()+2000;
-  if(e.ctrlKey||e.metaKey){e.preventDefault();scaleBy(Math.exp(-e.deltaY*.002),e.clientX-view.getBoundingClientRect().left)}
- };
- view.onscroll=draw;
+  if(!e.ctrlKey&&!e.metaKey)return;
+  e.preventDefault();
+  if(drag||!e.deltaY)return;
+  const unit=e.deltaMode===1?16:e.deltaMode===2?H:1;
+  scaleBy(Math.exp(-clamp(e.deltaY*unit,-200,200)*.002),e.clientX-view.getBoundingClientRect().left)
+ },{passive:false});
+ view.onscroll=()=>{if(view.scrollLeft!==lastScrollX||view.scrollTop!==lastScrollY)draw()};
  new ResizeObserver(()=>{
   let fitting=W&&view.scrollLeft===0&&Math.abs(zoom-(W-left-22)*SR/Math.max(duration(s),8*SR))<.001;
-  if(fitting)fit();else{layout();draw()}
+  if(fitting)fit();else layout();
+  // Resizing the backing canvas clears it. Refill it within this resize frame.
+  paint()
  }).observe(view)
 }
 

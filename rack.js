@@ -380,7 +380,7 @@ function openPlugin(k,f){
  quickSelect(k,f,pluginWindows.get(f)?.band||0);
  if(pluginWindows.has(f))return pluginWindows.get(f).up();
  let t=f.type,eq=t==='eq',accent=tints[t],index=0,queued=false;
- let w=floatPanel('fx-'+t,titles[t],560,t==='denoise'?491:eq?550:t==='delay'||t==='stereo'?456:t==='tune'||t==='reverb'?470:392,accent,()=>pluginWindows.delete(f));
+ let w=floatPanel('fx-'+t,titles[t],560,t==='denoise'?491:eq?550:t==='delay'||t==='stereo'?456:t==='tune'?536:t==='reverb'?470:392,accent,()=>pluginWindows.delete(f));
  w.bus=k;pluginWindows.set(f,w);
  let power=btn(w.controls,'',()=>{remember();f.on=!f.on;w.sync();mixer();syncSound(true)});
  let graph=el('canvas',w.work,'','graph'+(eq?' eq':''));graph.width=880;graph.height=eq?340:152;
@@ -388,7 +388,7 @@ function openPlugin(k,f){
  w.hint.textContent='2 касания  ·  сброс';
  function plot(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;if(w.isConnected)plotFx(graph,f,accent,index)})}}
  w.sync=()=>{
-  w.compare?.();if(!f.on)graph.values=null;
+  w.compare?.();w.keySync?.();if(!f.on)graph.values=null;
   power.className=f.on?'primary':'';power.textContent=f.on?'Вкл':'Выкл';graph.style.opacity=f.on?'1':'.45';
   w.info.textContent=pad(k)+'  ·  '+channelName(k)+'   /   FX '+pad(s.mixer[k].slots.indexOf(f)+1);
   plot()
@@ -434,11 +434,13 @@ function openPlugin(k,f){
   const range=el('select',controls,'','space');
   ['Авто','Низкий голос','Высокий голос'].forEach((label,i)=>range.add(new Option(label,i)));range.value=f.range||0;
   range.onchange=()=>push('range',+range.value);
+  const analysis=el('div',w.work,'','row');
+  btn(analysis,'✦ AI Analyze',()=>tempoDialog(f),'space');
+  const useKey=btn(analysis,'',()=>{
+   if(!keyLabel(s.keyRoot,s.keyMode))return;
+   remember();f.root=s.keyRoot;f.scale=s.keyMode;w.sync();syncSound(true)
+  },'on space');
   let r=el('div',w.work,'','row');
-  if(s.keyMode&&s.keyRoot>=0)btn(r,'Из проекта',()=>{
-   remember();f.root=s.keyRoot;f.scale=s.keyMode;
-   const boxes=r.querySelectorAll('select');boxes[0].value=f.root;boxes[1].value=f.scale;notes();syncSound(true)
-  });
   for(let [key,options] of [['root','C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')],['scale',['Хроматическая','Мажор','Минор','Гарм. минор','Мажорная пентатоника','Минорная пентатоника','Свои ноты']]]){
    let list=el('select',r,'','space');options.forEach((v,i)=>list.add(new Option(v,i)));list.value=f[key]||0;list.onchange=()=>{push(key,+list.value);notes()}
   }
@@ -450,7 +452,14 @@ function openPlugin(k,f){
     btn(keyboard,label,()=>{if(mask!==bit){push('custom',mask^bit);notes()}},mask&bit?'on':'')
    })
   }
-  notes()
+  const [root,scale]=r.querySelectorAll('select');
+  w.keySync=()=>{
+   const name=keyLabel(s.keyRoot,s.keyMode);
+   useKey.disabled=!name;useKey.textContent=name?'Применить '+name:'Из проекта';
+   useKey.title=name?'Применить тональность проекта':'Выберите тональность в AI Analyze';
+   root.value=f.root||0;scale.value=f.scale||0;notes()
+  };
+  w.keySync()
  }else if(t==='stereo'){
   let r=el('div',w.work,'','row');
   for(let [name,key] of [['Моно НЧ','bassOn'],['L ⇄ R','flip'],['Ø L','invL'],['Ø R','invR']])toggleFlag(r,name,key);

@@ -42,25 +42,6 @@ function place(l,data,name,at,b){
  let a=asset(data),f=uid()+'.wav';if(at+a.n>limit)throw Error('Максимум 2 часа');
  files.set(f,a);let c=clip(f,name,at,a.n,b);c.layer=0;l.clips.push(c);autoSel=null;group.clear();selected=c;bus=b;return c
 }
-function demo(){
- s.name='После дождя';s.lanes=[];s.bpm=108;
- let beat=60/s.bpm,seed=8;
- ['Ударные','Бас','Клавиши','Мелодия','Вокал'].forEach((name,k)=>{
-  let l=lane(name,k>=3);s.lanes.push(l);if(k===4)return;l.inputBus=k+1;
-  for(let j=0;j<4;j++){
-   let start=Math.round(j*8*beat*SR),x=new Float32Array(Math.round((j+1)*8*beat*SR)-start);
-   for(let i=0;i<x.length;i++){
-    let t=i/SR,u=t%beat,b=Math.floor(t/beat),r=t%(beat*2),f=55*2**([0,-4,3,-2][(Math.floor(b/2)+j)%4]/12),noise=(seed=seed*16807%2147483647)/1073741824-1;
-    x[i]=k===0?.45*Math.sin(314*u+14*(1-Math.exp(-45*u)))*Math.exp(-14*u)+noise*(.15*Math.exp(-70*(u%(beat/2)))+(b%2)*.25*Math.exp(-24*u)):
-     k===1?.22*Math.sin(TAU*f*r)*Math.exp(-r*3):
-     k===2?.058*(Math.sin(TAU*4*f*r)+Math.sin(TAU*6*f*r)+Math.sin(TAU*7.12*f*r))*Math.sin(r/beat*Math.PI*.5):
-     .095*Math.sin(TAU*f*[8,12,16,12,8,6,9,6][b]*u)*Math.exp(-10*u)
-   }
-   place(l,wav(x),name+' 0'+(j+1),start,k+1)
-  }
- });
- s.mixer[4].slots[0]=newFx('delay');s.mixer[4].slots[1]=newFx('air');bus=4;selected=null;s.armed=4
-}
 const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
 if(appleMobile)$('session').removeAttribute('accept');
 function download(blob,name,done=()=>{}){
@@ -80,7 +61,7 @@ function change(data){
  stop();resetAssets();closeWindows();autoSel=null;group.clear();view.scrollTop=0;s=data.s;files=data.files;head=cue=s.head||0;undo=[];redo=[];dirty=false;bus=1;selected=range=null;$('range').classList.remove('on');fit();refresh()
 }
 $('project').onclick=()=>edit('Название проекта',s,'name');
-$('tempo').onclick=tempoDialog;
+$('tempo').onclick=()=>tempoDialog();
 $('open').onclick=()=>$('session').click();
 async function openSession(f){
  if(f.size>536870912)throw Error('Лимит проекта 512 МБ');
@@ -226,7 +207,14 @@ function addLane(voice){
  s.lanes.push(lane((voice?'Вокал ':'Дорожка ')+pad(i+1),voice));if(voice)s.armed=i;
  modal.close();refresh();view.scrollTop=rows[i].y-topY
 }
-$('add').onclick=()=>{dialog('Добавить дорожку');btn(box,'Аудио',()=>addLane(false));btn(box,'Вокал',()=>addLane(true))};
+function trackMenu(track){
+ dialog('Добавить дорожку');
+ const row=chainRow();
+ chainButton(row,'Аудио','audio',()=>addLane(false),false,'stack');
+ chainButton(row,'Вокал','mic',()=>addLane(true),false,'stack');
+ if(track)chainButton(box,'Настройки · '+track.name,'settings',()=>laneMenu(track))
+}
+$('add').onclick=()=>trackMenu();
 window.onbeforeunload=e=>{if(dirty||recorder||captures.size){e.preventDefault();e.returnValue=true}};
 
 
@@ -336,7 +324,7 @@ $('copy').onclick=()=>{
  btn(box,'Вперёд на той же дорожке',()=>{modal.close();editSelection(true)})
 };
 $('help').onclick=()=>{
- dialog('SLAP Web 2.3.0');
+ dialog('SLAP Web 2.3.1');
  btn(box,'Горячие клавиши   ·   F1',shortcuts,'on');
  el('div',box,'Удерживайте номер канала или нажмите правую кнопку мыши для загрузки MAIN, выбора цвета и обмена файлами .slapfx. Нажмите на имя дорожки, чтобы привязать канал для записи.');
  for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','Перетаскивайте мышью или удерживайте клип пальцем. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
@@ -487,10 +475,14 @@ fit();refresh();
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>console.warn('Автономный режим недоступен'));
 
-function tempoDialog(){
+const pitchLabels='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ');
+function keyLabel(root,mode){
+ return root>=0&&root<12&&(mode===1||mode===2)?pitchLabels[root]+(mode===1?' Major':' Minor'):''
+}
+function tempoDialog(targetFx=null){
  dialog('Темп и тональность');
  let worker,alt=s.altBpm||0;
- const imported=new Set(),candidates=new Map(),notes='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ');
+ const imported=new Set(),candidates=new Map(),targets=[];
  for(const l of s.lanes)for(const c of l.clips){
   if(c.sourceType==='import')imported.add(c.file);
   if(c.sourceType==='import'||(c.sourceType!=='recording'&&!l.voice&&!c.name.startsWith('Дубль ')))candidates.set(c.file,c.name)
@@ -504,40 +496,80 @@ function tempoDialog(){
  const row=el('label',box,'BPM'),tempo=el('input',row);
  Object.assign(tempo,{type:'number',min:30,max:300,value:s.bpm,id:'tempoValue'});
  const change=btn(box,'',()=>{let x=+tempo.value;tempo.value=alt;alt=x;update()});
- function update(){change.hidden=!alt;change.textContent='Альтернативный темп   ·   '+alt+' BPM'}
- tempo.oninput=()=>{alt=0;update()};update();
+ tempo.oninput=()=>{alt=0;update()};
  const key=el('select',box);key.id='projectKey';key.title='Тональность';
  key.add(new Option('Без тональности','-1'));
- for(let j=0;j<2;j++)notes.forEach((v,i)=>key.add(new Option(v+(j?' Minor':' Major'),i+j*12)));
- if(s.keyMode&&s.keyRoot>=0)key.value=s.keyRoot+(s.keyMode-1)*12;
- const apply=btn(box,'Применить к проекту',()=>{
-  let bpm=+tempo.value,k=+key.value;
-  if(!Number.isInteger(bpm)||bpm<30||bpm>300){tempo.focus();tempo.reportValidity();return}
-  remember();s.bpm=bpm;s.altBpm=alt;s.keyRoot=k<0?-1:k%12;s.keyMode=k<0?0:1+Math.floor(k/12);
-  modal.close();refresh()
+ for(let j=0;j<2;j++)pitchLabels.forEach((v,i)=>key.add(new Option(keyLabel(i,j+1),i+j*12)));
+ const modes=chainRow(),switches=[0,1].map(j=>btn(modes,'',()=>{key.value=+key.value%12+j*12;update()}));
+ key.onchange=update;
+ const destination=el('select',box);destination.title='Канал и слот Auto-Tune';
+ s.mixer.forEach((m,k)=>m.slots.forEach((fx,i)=>{
+  if(fx?.type!=='tune')return;
+  destination.add(new Option((k?pad(k):'M')+' · '+channelName(k)+'  /  Auto-Tune '+pad(i+1),targets.length));
+  targets.push({fx,k,i})
+ }));
+ destination.hidden=targets.length<2;
+ const preferred=targets.findIndex(t=>t.fx===(targetFx||quickTarget?.f));
+ destination.selectedIndex=preferred>=0?preferred:Math.max(0,targets.findIndex(t=>t.k===bus));
+ const tune=btn(box,'Применить к Auto-Tune',()=>{
+  const t=targets[destination.selectedIndex];
+  if(+key.value<0||!t||s.mixer[t.k]?.slots[t.i]!==t.fx)return;
+  remember();saveKey();t.fx.root=s.keyRoot;t.fx.scale=s.keyMode;
+  modal.close();mixer();syncSound(true);draw();
+  toast('Auto-Tune  ·  '+channelName(t.k)+'  ·  '+keyLabel(s.keyRoot,s.keyMode))
  },'primary');
- el('small',box,'Меняются сетка и метроном. Звук и положение клипов сохраняются.');
- function finish(){
-  worker?.terminate();worker=null;source.disabled=apply.disabled=tempo.disabled=key.disabled=change.disabled=false;
-  start.textContent='✦   AI Analyze'
+ tune.hidden=!targets.length;
+ const apply=btn(box,'Применить к проекту',()=>{
+  const bpm=+tempo.value;
+  if(!Number.isInteger(bpm)||bpm<30||bpm>300){tempo.focus();tempo.reportValidity();return}
+  remember();s.bpm=bpm;s.altBpm=alt;saveKey();
+  modal.close();refresh()
+ },targets.length?'':'primary');
+ el('small',box,targets.length?'Auto-Tune сохранит тональность в проекте и применит её к выбранному слоту. Темп останется прежним. Кнопка проекта меняет тональность и темп без изменения эффектов.':'Сохраните темп и тональность проекта. Тональность можно применить в окне Auto-Tune.');
+ function saveKey(){
+  const k=+key.value;s.keyRoot=k<0?-1:k%12;s.keyMode=k<0?0:1+Math.floor(k/12)
  }
+ function update(){
+  const k=+key.value;
+  change.hidden=!alt;change.textContent='Альтернативный темп   ·   '+alt+' BPM';
+  modes.hidden=k<0;tune.disabled=!!worker||k<0;
+  switches.forEach((b,j)=>{
+   b.textContent=keyLabel(k%12,j+1);b.disabled=!!worker;b.classList.toggle('on',Math.floor(k/12)===j)
+  })
+ }
+ function reset(){
+  output.textContent='';tempo.value=s.bpm;alt=s.altBpm||0;
+  key.value=keyLabel(s.keyRoot,s.keyMode)?s.keyRoot+(s.keyMode-1)*12:-1;update()
+ }
+ function busy(){
+  source.disabled=!!worker||!candidates.size;
+  apply.disabled=tempo.disabled=key.disabled=change.disabled=destination.disabled=!!worker;
+  start.textContent=worker?'Отменить анализ':'✦   AI Analyze';update()
+ }
+ function finish(){worker?.terminate();worker=null;busy()}
  modal.addEventListener('close',finish,{once:true});
- source.onchange=()=>{output.textContent=''};
+ source.onchange=reset;reset();
  function run(){
   if(worker){finish();output.textContent='Анализ отменён';return}
   const a=files.get(source.value);
-  worker=new Worker('analysis.js');
-  source.disabled=apply.disabled=tempo.disabled=key.disabled=change.disabled=true;
-  start.textContent='Отменить анализ';output.textContent='Анализ   ·   0%';
-  worker.onerror=()=>{finish();output.textContent='Не удалось запустить анализ'};
-  worker.onmessage=({data:m})=>{
-   if(m.percent!=null){output.textContent='Анализ   ·   '+m.percent+'%';return}
-   finish();if(m.error){output.textContent=m.error;return}
-   const r=m.result;tempo.value=r.bpm;alt=r.alternative;update();
-   if(r.mode)key.value=r.root+(r.mode-1)*12;
-   output.textContent=r.bpm+' BPM   /   '+r.alternative+' BPM    ·    '+(r.mode?key.selectedOptions[0].text:'Тональность не определена')
-  };
-  const n=Math.min(a.pcm.length,SR*100*a.ch),offset=Math.floor((a.pcm.length-n)/a.ch/2)*a.ch;
-  const pcm=a.pcm.slice(offset,offset+n);worker.postMessage({pcm,ch:a.ch},[pcm.buffer])
+  if(!a?.pcm)return;
+  reset();
+  try{
+   worker=new Worker('analysis.js');busy();output.textContent='Анализ   ·   0%';
+   worker.onerror=()=>{finish();output.textContent='Не удалось запустить анализ'};
+   worker.onmessage=({data:m})=>{
+    if(m.percent!=null){output.textContent='Анализ   ·   '+m.percent+'%';return}
+    finish();if(m.error){output.textContent=m.error;return}
+    const r=m.result;
+    if(r.bpm)tempo.value=r.bpm;
+    alt=r.alternative||0;key.value=r.mode?r.root+(r.mode-1)*12:-1;update();
+    const text=[r.bpm?r.bpm+' / '+alt+' BPM':'Темп не определён',keyLabel(r.root,r.mode)||'Тональность не определена'];
+    output.textContent=text.join('   ·   ');
+    if(r.uncertain)el('small',output,'Возможна также '+keyLabel(r.runnerUp.root,r.runnerUp.mode))
+   };
+   const n=Math.min(a.pcm.length,SR*100*a.ch),offset=Math.floor((a.pcm.length-n)/a.ch/2)*a.ch;
+   const pcm=a.pcm.slice(offset,offset+n);worker.postMessage({pcm,ch:a.ch},[pcm.buffer])
+  }catch{finish();output.textContent='Не удалось запустить анализ'}
  }
+ if(targetFx&&candidates.size)run()
 }
