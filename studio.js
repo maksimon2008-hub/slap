@@ -17,7 +17,7 @@ $('dismiss').onclick=()=>modal.close();
 function slider(parent,name,obj,k,min,max,step=1,fn=()=>{}){
  let label=el('label',parent,name),r=el('input',label),v=el('span',label);
  Object.assign(r,{type:'range',min,max,step,value:obj[k]});v.textContent=r.value;
- r.onpointerdown=remember;r.oninput=()=>{obj[k]=+r.value;v.textContent=r.value;dirty=true;fn();draw();syncSound()};return r
+ r.onpointerdown=remember;r.oninput=()=>{obj[k]=+r.value;v.textContent=r.value;Library.changed();fn();draw();syncSound()};return r
 }
 function edit(title,object,key,max=80,number=false){
  dialog(title);let r=el('input',box);r.type=number?'number':'text';r.value=object[key];r.maxLength=max;r.select();
@@ -30,8 +30,8 @@ window.onunhandledrejection=e=>toast(e.reason.message||String(e.reason));
 let s=blank(),files=new Map(),head=0,cue=0,bus=1,selected=null,undo=[],redo=[],zoom=62,range=null,dirty=false,playing=false,engine,ac,node,recorder,pending=0,token=0;
 const on=k=>$(k).classList.contains('on'),toggle=k=>$(k).classList.toggle('on');
 const clock=f=>[Math.floor(f/SR/60),Math.floor(f/SR)%60,Math.floor(f/SR*100)%100].map(x=>String(x).padStart(2,'0')).join(':').replace(/:(\d\d)$/,'.$1');
-function remember(){dirty=true;undo.push(structuredClone(s));if(undo.length>48)undo.shift();redo=[];$('undo').disabled=false;$('redo').disabled=true}
-function restore(a,b){if(!a.length||recorder)return;b.push(s);s=a.pop();selected=autoSel=null;group.clear();dirty=true;refresh()}
+function remember(){Library.changed();undo.push(structuredClone(s));if(undo.length>48)undo.shift();redo=[];$('undo').disabled=false;$('redo').disabled=true}
+function restore(a,b){if(!a.length||recorder)return;b.push(s);s=a.pop();selected=autoSel=null;group.clear();Library.changed();refresh()}
 function refresh(){
  $('project').replaceChildren();el('span',$('project'),s.name);icon(el('span',$('project')),'pen');$('tempo').textContent=s.bpm+' BPM';$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
  $('status').textContent=range?clock(range[0])+' – '+clock(range[1]):'48 кГц / 16 бит';
@@ -75,19 +75,17 @@ function saveDownload(blob,name){
  let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[\\/:*?"<>|]/g,'_');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 function change(data){
- if(recorder||pending||captures.size||dirty&&!confirm('Заменить проект без сохранения?'))return;
+ drag=null;ctrlGroup=false;clipBoard=null;$('select').classList.remove('on');
  stop();resetAssets();closeWindows();autoSel=null;group.clear();view.scrollTop=0;s=data.s;files=data.files;head=cue=s.head||0;undo=[];redo=[];dirty=false;bus=1;selected=range=null;$('range').classList.remove('on');fit();refresh()
 }
-$('new').onclick=()=>change({s:blank(),files:new Map()});
 $('project').onclick=()=>edit('Название проекта',s,'name');
 $('tempo').onclick=tempoDialog;
 $('open').onclick=()=>$('session').click();
 async function openSession(f){
  if(f.size>536870912)throw Error('Лимит проекта 512 МБ');
- change(await job({job:'open',bytes:await readAudioBytes(f)}))
+ await Library.importProject(await job({job:'open',bytes:await readAudioBytes(f)}))
 }
 $('session').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFiles([f],true)};
-$('save').onclick=async()=>{if(recorder||pending||captures.size)return toast('Завершите запись');let snapshot=structuredClone({...s,head,zoom});let blob=await job({job:'save',song:snapshot});download(new Blob([blob]),snapshot.name+'.slap',()=>{if(JSON.stringify(snapshot)===JSON.stringify({...s,head:snapshot.head,zoom}))dirty=false})};
 $('export').onclick=()=>{
  dialog('Экспорт аудио');let kind=el('select',box);
  for(let rate of [0,128,192,256,320])kind.add(new Option(rate?'MP3 · '+rate+' кбит/с':'WAV · 48 кГц / 16 бит',rate));
@@ -155,6 +153,10 @@ async function importFiles(batch,project=false,target=null,at=head,layer){
  if(recorder||pending)return toast('Сначала завершите запись');
  const session=project||batch.some(f=>/\.slap$/i.test(f.name));
  if(session&&batch.length!==1)return toast('Откройте проект .slap отдельно от аудиофайлов');
+ if(Library.busy)return;
+ if(!session&&!$('library').hidden){
+  await Library.create(batch[0].name.replace(/\.[^.]+$/,'')||'Новый проект');at=0;target=null
+ }
  importing=true;
  const origin=s.id,library=files;
  let done=0,errors=[];
@@ -187,6 +189,7 @@ const dropHint=$('dropAudio');
 let dragDepth=0;
 const placement=el('div',document.body,'','dropPosition');placement.hidden=true;
 function dropLocation(e){
+ if(!$('library').hidden)return null;
  const bounds=canvas.getBoundingClientRect();
  const p=pointer(e);
  if(e.clientX<bounds.left+left||p.x>=W||p.y<topY||p.y>=H||!p.row?.l)return null;
@@ -328,8 +331,8 @@ $('copy').onclick=()=>{
  btn(box,'Вперёд на той же дорожке',()=>{modal.close();editSelection(true)})
 };
 $('help').onclick=()=>{
- dialog('SLAP Web 2.1.1');
- for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Аудио остаётся в браузере до закрытия страницы.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','Перетаскивайте мышью или удерживайте клип пальцем. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
+ dialog('SLAP Web 2.2.0');
+ for(let t of ['Откройте .slap с Android или добавьте аудио. Сохраните проект файлом для переноса на другое устройство. Изменения сохраняются в этом браузере автоматически. Нажмите SLAP слева вверху, чтобы вернуться к проектам.','Клик по линейке переносит курсор. Включите «Диапазон» и протяните по линейке для экспорта фрагмента. Ctrl + колесо меняет масштаб.','Перетаскивайте мышью или удерживайте клип пальцем. Двойной клик открывает параметры. M и S на дорожке выключают звук или включают соло.','Пробел — запуск и пауза. Esc — стоп. R — запись нового дубля. Значок таймера включает отсчёт. M открывает микшер. Потяните регулятор вверх или вниз. Двойной щелчок сбрасывает параметр. Ctrl + S сохраняет проект.','У веб-версии собственная обработка звука. Звучание эффектов может отличаться от Android.'])el('div',box,t);let link=el('a',box,'MP3 · LAME / lamejs · LGPL');link.href='https://github.com/zhuker/lamejs';link.target='_blank';link.style.color=colors.ac
 };
 let clipBoard=null;
 function copyItems(){
@@ -384,6 +387,7 @@ function pasteItems(){
  refresh();locateCopy(start)
 }
 window.onkeydown=e=>{
+ if(!$('library').hidden||Library.busy)return;
  if(document.querySelector('dialog[open]')||e.repeat||e.target.matches('input,select'))return;
  if((e.ctrlKey||e.metaKey)&&['KeyC','KeyV'].includes(e.code)){
   e.preventDefault();if(e.code==='KeyC')copyItems();else pasteItems();return
@@ -405,11 +409,6 @@ $('vocal').onclick=()=>{
   let b=btn(box,name,()=>{remember();s[key]=!s[key];b.classList.toggle('on',s[key]);syncSound()},s[key]?'on':'')
  }
  btn(box,'Микрофон и дорожка',()=>$('input').click())
-};
-$('projects').onclick=()=>{
- dialog('SLAP Web 2.1.1');
- for(let [id,name] of [['new','Новый проект'],['open','Открыть .slap'],['save','Сохранить .slap'],['export','Экспорт аудио']])btn(box,name,()=>{modal.close();$(id).click()});
- el('small',box,'Проект работает в браузере. Перед закрытием вкладки сохраните файл .slap.')
 };
 function splitCurve(a,n){
  let x=n/a.length,pts=a.points,i=pts.findIndex(p=>p[0]>=x);
@@ -500,7 +499,7 @@ $('theme').onclick=()=>{
 };
 bindTransport();bindTimeline();
 try{theme(JSON.parse(localStorage.slapTheme)||presets.Default)}catch{theme(presets.Default)}
-demo();fit();refresh();tick();
+fit();refresh();
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>console.warn('Автономный режим недоступен'));
 

@@ -7,9 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SLAP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#111b18"><meta name="description" content="SLAP Web 2.1.1 — запись вокала, монтаж, микшер и 14 эффектов. Открывайте проекты .slap с Android и экспортируйте музыку в WAV и MP3."><title>SLAP Web 2.1.1 · Студия</title>
+<meta name="theme-color" content="#111b18"><meta name="description" content="SLAP Web 2.2.0 — запись вокала, монтаж, микшер и 14 эффектов. Открывайте проекты .slap с Android и экспортируйте музыку в WAV и MP3."><title>SLAP Web 2.2.0 · Студия</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111b18' rx='8'/%3E%3Cpath d='M6 17l2-6m2 10 5-15m0 20 6-20m-1 16 5-14m0 11 2-6' stroke='%23b2f781' stroke-width='2.5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css"></head><body>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="library.css"></head><body>
+<div id="library" role="region" aria-label="Библиотека проектов"></div>
 <header>
 <div class="row identity">
 <button class="logo plain" id="projects" title="Проекты SLAP"><svg width="29" height="27" viewBox="0 0 42 32"><path d="M4 20l4-12m3 17 7-22m-1 26 8-26m-1 22 7-21m0 17 5-15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>SLAP</button>
@@ -43,4 +44,5 @@
 <div id="toast" hidden></div><dialog id="modal"><div class="row"><h2></h2><span class="space"></span><button id="dismiss" title="Закрыть">×</button></div><section></section></dialog>
 <input hidden id="session" type="file" accept=".slap"><div id="dropAudio" hidden><strong>Отпустите для импорта</strong><span>Аудио на позицию курсора или проект .slap</span></div>
 <script src="denoise.js"></script><script src="audio.js"></script><script src="output.js"></script><script src="input.js"></script><script src="transport.js"></script><script src="timeline.js"></script><script src="rack.js"></script><script src="clip.js"></script><script src="studio.js"></script>
+<script src="library.js"></script>
 </body></html>
