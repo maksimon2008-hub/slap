@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="536" height="108" viewBox="0 0 268 54" role="img" aria-label="Open Web Studio">
+  <rect x=".5" y=".5" width="267" height="53" rx="17" fill="#b3fa85" stroke="#90d668"/>
+  <g transform="translate(9.5 4) scale(.426)" fill="none" stroke="#102019" stroke-width="6.7" stroke-linecap="round">
+    <path d="M25 59 29 49M36 70 47 38M48 78 64 30M62 70 73 38M79 59 83 49"/>
+  </g>
+  <text x="54" y="33" fill="#102019" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="17">Open Web Studio</text>
+  <path d="M225 33 238 20M226 20H238V32" fill="none" stroke="#102019" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
